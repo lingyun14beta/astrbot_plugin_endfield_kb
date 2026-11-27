@@ -5,7 +5,7 @@
 - 代码仓库：<https://github.com/lingyun14beta/astrbot_plugin_endfield_kb>
 - 索引仓库：<https://github.com/lingyun14beta/astrbot-endfield-kb-index>
 
-- 16,206 篇 / 340 万字，覆盖剧情原文、中枢档案、角色档案与语音、PRTS 整理资料
+- 17,177 篇 / 384 万字，覆盖剧情原文、中枢档案、角色档案与语音、PRTS 整理资料
 - 原文带说话人，整理资料的出处单独存为元数据
 - 提供 LLM 工具、WebUI 控制台和 `zmd` 指令三种入口
 
@@ -89,17 +89,17 @@ python build_index.py --corpus <目录>     # 指定语料目录
 python build_index.py --out <文件>        # 只构建，用于打包发布
 
 # 写入本仓库自己的索引修订号（推荐），插件据此判断更新
-python build_index.py --index-version 1.6.3-r3
+python build_index.py --index-version 1.7.2-r1
 ```
 
-约 30–60 秒，产出 35 MB 左右的 SQLite 文件。
+约 30–60 秒，产出 40 MB 左右的 SQLite 文件。
 
 ### 索引目录结构
 
 ```
 data/plugin_data/astrbot_plugin_endfield_kb/index/
 ├─ current.json                          # 指针：当前文件与版本
-├─ endfield_kb-endfield-1.6.3-r3.sqlite3 # 当前索引
+├─ endfield_kb-endfield-1.7.2-r1.sqlite3 # 当前索引
 └─ endfield_kb-*.sqlite3.zip             # 待导入的压缩包（可选）
 ```
 
@@ -111,10 +111,10 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 
 | 例子 | 含义 |
 |---|---|
-| `1.6.3-r1` | 语料还是 1.6.3，这是索引的第 1 次编译发布 |
-| `1.6.3-r2` | 同一份语料，改了清洗、分词或结构，重新发布 |
-| `1.6.3-r3` | 同一份语料，索引增加内容形式 / 角色 / 活动元数据，schema 仍为 2 |
-| `1.7.0-r1` | 语料升到 1.7.0 后的第一次编译 |
+| `1.7.2-r1` | 当前索引：语料 1.7.2，新增武陵城、应龙关、景玉谷等区域，schema 仍为 2 |
+| `1.6.3-r3` | 上一版：1.6.3 语料，索引增加内容形式 / 角色 / 活动元数据 |
+| `1.6.3-r2` | 历史修订：清理游戏模板占位符，重新发布 |
+| `1.6.3-r1` | 历史修订：第一次编译发布 |
 
 修订号只表示「我们这边的优化」，不代表游戏或语料出了新版本。索引里写入 `meta.index_version`，控制台显示的、更新比较用的都是它；没有这个字段的旧索引回退到语料 release 名。
 
@@ -335,7 +335,7 @@ semantic.py          嵌入模型、向量存储、RRF 融合
 
 - 只覆盖中文；多语言语料未接入
 - 纯 BM25，完全口语化的复述会退化，长描述建议开启关键词改写
-- 语料停在终末地 1.6.3，最新主线到《入丹青》
+- 语料更新到终末地 1.7.2，新增武陵城、应龙关、景玉谷等区域；更早的 1.6.3 索引仍可回退
 - 不含音频、美术、BGM；语料里只有台词的语音资源 id
 
 ## 许可
@@ -347,7 +347,7 @@ semantic.py          嵌入模型、向量存储、RRF 融合
 - **整理内容**：权利归 PRTS.chat
 - **未纳入**：PRTS Wiki《泰拉年表》（CC BY-NC-SA 4.0）与《明日方舟》语料
 
-数据来源：PRTS.chat 终末地资料集（release 1.6.3）
+数据来源：PRTS.chat 终末地资料集（release 1.7.2）
 <https://modelscope.cn/datasets/HTiantian/prts-agent-corpus-endfield>
 
 本项目为非官方社区项目，与游戏开发商、发行商无隶属或背书关系。
