@@ -71,8 +71,31 @@ const CONTENT_LABELS = {
   relationship_catalog: "关系",
 };
 
+const DOC_KIND_LABELS = {
+  dlg: "对话",
+  radio: "无线电",
+  env: "环境对白",
+  sns: "SNS 对话",
+  black: "黑屏旁白",
+  cutscene: "过场",
+  remotecomm: "远程通信",
+  wiki: "图鉴",
+  text: "短文",
+  mail: "邮件",
+  task: "任务",
+  table_kitestationentrusttaskstable: "任务",
+  table_loadingtipstable: "加载提示",
+  table_trainingdeathtips: "训练提示",
+  responsive: "语音",
+  misc: "角色互动",
+};
+
 function contentLabel(name) {
   return CONTENT_LABELS[name] || name;
+}
+
+function docKindLabel(name) {
+  return DOC_KIND_LABELS[name] || name;
 }
 
 const state = {
@@ -86,6 +109,7 @@ const state = {
   browseScope: "",
   browseKind: "",
   browseContent: "",
+  browseDocKind: "",
   browseCharacter: "",
   browseActivity: "",
   browseCollection: "",
@@ -495,6 +519,7 @@ function renderCategories(categories) {
       state.browseScope = key;
       state.browseKind = "";
       state.browseContent = "";
+      state.browseDocKind = "";
       state.browseCharacter = "";
       state.browseActivity = "";
       state.browseCollection = "";
@@ -540,21 +565,36 @@ function renderSubfilters(payload) {
   if (!scope) return;
 
   const groups = [];
-  if (scope === "story" && caps.content_type && facets.content_types?.length) {
+  const useDocKind = Boolean(caps.doc_kind && facets.doc_kinds?.length);
+  if (
+    scope === "story" &&
+    ((useDocKind) || (caps.content_type && facets.content_types?.length))
+  ) {
+    const items = useDocKind ? facets.doc_kinds : facets.content_types;
+    const current = useDocKind ? state.browseDocKind : state.browseContent;
     const group = filterGroup("内容形式");
-    const all = browseChip("全部", !state.browseContent, () => {
-      if (state.browseContent) applyBrowseFilter({ browseContent: "" });
+    const all = browseChip("全部", !current, () => {
+      if (current) {
+        applyBrowseFilter(
+          useDocKind
+            ? { browseDocKind: "" }
+            : { browseContent: "" },
+        );
+      }
     });
     group.appendChild(all);
-    facets.content_types.forEach((item) => {
+    items.forEach((item) => {
       group.appendChild(
         browseChip(
-          `${contentLabel(item.name)} ${formatCount(item.count)}`,
-          state.browseContent === item.name,
+          `${useDocKind ? docKindLabel(item.name) : contentLabel(item.name)} ${formatCount(item.count)}`,
+          current === item.name,
           () => {
-            if (state.browseContent !== item.name) {
-              applyBrowseFilter({ browseContent: item.name });
-            }
+            if (current === item.name) return;
+            applyBrowseFilter(
+              useDocKind
+                ? { browseDocKind: item.name, browseContent: "" }
+                : { browseContent: item.name },
+            );
           },
         ),
       );
@@ -691,6 +731,7 @@ async function loadBrowse(scope = state.browseScope, page = 1) {
       scope,
       kind: state.browseKind,
       content_type: state.browseContent,
+      doc_kind: state.browseDocKind,
       character: state.browseCharacter,
       activity: state.browseActivity,
       collection: state.browseCollection,

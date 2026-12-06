@@ -100,6 +100,39 @@ KIND_LABELS = {
     "reference": "参考",
 }
 
+# 上游细形式；用于区分同为「原文」的图鉴、邮件、任务等
+DOC_KIND_LABELS = {
+    "dlg": "对话",
+    "radio": "无线电",
+    "env": "环境对白",
+    "sns": "SNS 对话",
+    "black": "黑屏旁白",
+    "cutscene": "过场",
+    "remotecomm": "远程通信",
+    "wiki": "图鉴",
+    "text": "短文",
+    "mail": "邮件",
+    "task": "任务",
+    "table_kitestationentrusttaskstable": "任务",
+    "table_loadingtipstable": "加载提示",
+    "table_trainingdeathtips": "训练提示",
+    "responsive": "语音",
+    "misc": "角色互动",
+}
+
+# 只在这些形式上给「原文」加后缀，避免普通对话标题变长
+NAMED_FORMS = {
+    "wiki",
+    "text",
+    "mail",
+    "task",
+    "table_kitestationentrusttaskstable",
+    "table_loadingtipstable",
+    "table_trainingdeathtips",
+    "responsive",
+    "misc",
+}
+
 # 终末地语料包内的分片目录
 SOURCE_PACKS = ("endfield_official_game", "endfield_reviewed_knowledge")
 
@@ -115,7 +148,8 @@ CREATE TABLE docs (
     refs TEXT NOT NULL DEFAULT '',
     content_type TEXT NOT NULL DEFAULT '',
     character_name TEXT NOT NULL DEFAULT '',
-    activity_name TEXT NOT NULL DEFAULT ''
+    activity_name TEXT NOT NULL DEFAULT '',
+    doc_kind TEXT NOT NULL DEFAULT ''
 );
 CREATE VIRTUAL TABLE fts USING fts5(
     title,
@@ -142,10 +176,19 @@ class Hit:
     tokens: str = ""
     refs: str = ""
     semantic: bool = False
+    doc_kind: str = ""
 
     @property
     def kind_label(self) -> str:
-        return KIND_LABELS.get(self.kind, "资料")
+        base = KIND_LABELS.get(self.kind, "资料")
+        form = DOC_KIND_LABELS.get(self.doc_kind, "")
+        if base == "原文" and form and self.doc_kind in NAMED_FORMS:
+            return f"{base}·{form}"
+        return base
+
+    @property
+    def form_label(self) -> str:
+        return DOC_KIND_LABELS.get(self.doc_kind, "")
 
     @property
     def ref_list(self) -> list[str]:
@@ -303,6 +346,112 @@ def iter_documents(pack_dir: Path) -> Iterator[tuple[dict, str]]:
                 yield doc, body
 
 
+GIFT_LABELS = {
+    "give": "赠礼（送出）",
+    "givebye": "赠礼（告别）",
+    "recv": "赠礼（收到）",
+    "recvsuccess": "赠礼（收下）",
+    "recvbye": "赠礼（收下告别）",
+}
+
+
+def is_noise_doc(doc: dict) -> bool:
+    """判断只含占位/元数据的文档；它们不进入索引。"""
+    title = str(doc.get("display_title") or "")
+    return title.endswith("· source_variants") or title.endswith("· responsive")
+
+
+def unique_title(doc: dict, slug_map: dict[str, str], seen: set[str]) -> str:
+    """生成可读且唯一的标题，修正模板标题与环境对白重名。"""
+    doc_id = str(doc.get("document_id") or "")
+    title = str(doc.get("display_title") or "")
+    tail = doc_id.rsplit(":", 1)[-1]
+
+    gift = re.match(
+        r"misc_sim_gift_(.+?)_(givebye|recvsuccess|recvbye|give|recv)$", tail
+    )
+    if gift:
+        name = slug_map.get(gift.group(1), "")
+        label = GIFT_LABELS.get(gift.group(2), "赠礼")
+        title = f"{name} · {label}" if name else f"{label} · {gift.group(1)}"
+    else:
+        talk = re.match(r"misc_sim_talk_(.+?)_(lv\d+|max)$", tail)
+        greet = re.match(r"env_greetEnvTalk_(.+?)_(lower|max|visitor)_\d+$", tail)
+        if talk:
+            name = slug_map.get(talk.group(1), "")
+            level = "Max" if talk.group(2) == "max" else f"Lv.{int(talk.group(2)[2:])}"
+            title = f"{name} · 闲聊 {level}" if name else f"闲聊 {level} · {talk.group(1)}"
+        elif greet:
+            name = slug_map.get(greet.group(1), "")
+            stage = {"lower": "低信赖", "max": "高信赖", "visitor": "访客"}[
+                greet.group(2)
+            ]
+            title = f"{name} · 问候（{stage}）" if name else f"问候（{stage}）"
+
+    if title in seen:
+        suffix = tail.rsplit("_", 1)[-1]
+        if suffix.isdigit() and ("环境对话" in title or "环境对白" in title):
+            candidate = f"{title} #{suffix}"
+            if candidate not in seen:
+                title = candidate
+    if title in seen:
+        base = title
+        index = 2
+        while f"{base}（{index}）" in seen:
+            index += 1
+        title = f"{base}（{index}）"
+    seen.add(title)
+    return title
+
+
+def fill_collection(doc: dict) -> str:
+    """为空集合补一个稳定的可读归类，已有集合不动。"""
+    coll = str(doc.get("collection_name") or "")
+    if coll:
+        return coll
+    doc_id = str(doc.get("document_id") or "")
+    doc_kind = str(doc.get("kind") or "")
+    if doc_kind == "table_loadingtipstable":
+        return "加载提示"
+    if doc_kind == "table_trainingdeathtips":
+        return "训练提示"
+    if "misc_sim_gift_" in doc_id:
+        return "角色赠礼"
+    if "misc_sim_talk_" in doc_id:
+        return "角色闲聊"
+    if "env_greetEnvTalk_" in doc_id:
+        return "角色问候"
+    if ":mail_" in doc_id:
+        return "邮件"
+    if ":task_" in doc_id or "table_kitestation" in doc_id:
+        return "委托任务"
+    if (
+        "blackbox_" in doc_id
+        or "table_loadingtipstable" in doc_id
+        or "table_trainingdeathtips" in doc_id
+    ):
+        return "系统说明"
+    return ""
+
+
+def resolve_refs(
+    raw_refs: list[str], suffix_titles: dict[str, str], own_title: str
+) -> list[str]:
+    """把内部引用 ID 换成可读标题，跳过 emoji/图片与自引用。"""
+    resolved: list[str] = []
+    for ref in raw_refs:
+        if ref.startswith("sns_emoji") or ref.startswith("sns_image"):
+            continue
+        title = suffix_titles.get(ref, "")
+        if not title or title == own_title:
+            continue
+        text = f"《{title}》"
+        if text not in resolved:
+            resolved.append(text)
+    return resolved
+
+
+
 def build_index(
     corpus_root: Path,
     db_path: Path,
@@ -343,6 +492,7 @@ def build_index(
     skipped_duplicates = 0
     data_version = ""
     seen_bodies: set[str] = set()
+    records: list[tuple[int, dict, str, list[str]]] = []
     for pack_index, pack in enumerate(SOURCE_PACKS):
         manifest = corpus_root / pack / "pack-manifest.json"
         if manifest.is_file() and not data_version:
@@ -352,55 +502,88 @@ def build_index(
                 )
             except ValueError:
                 data_version = ""
-        count_before = documents
         for doc, raw_body in iter_documents(corpus_root / pack):
             body = clean_body(raw_body)
             if not body:
                 continue
-            # 只在“整理包”里剔除官方包已收录的同一段文字；
-            # 官方包内部相同的短句（如“但……”）属于不同场景，必须保留。
-            if pack_index > 0 and body in seen_bodies:
-                skipped_duplicates += 1
-                continue
-            if pack_index == 0:
-                seen_bodies.add(body)
-            doc_id = doc.get("document_id") or f"{pack}:{documents}"
-            kind = doc.get("resource_type") or ""
-            refs = extract_refs(raw_body)
-            ref_total += len(refs)
-            tokens = " ".join(tokenize(doc.get("display_title", "") + " " + body))
-            cur = con.execute(
-                "INSERT INTO docs (doc_id, title, coll, kind, body, chars, refs,"
-                " content_type, character_name, activity_name)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (
-                    doc_id,
-                    doc.get("display_title", ""),
-                    doc.get("collection_name", "") or "",
-                    kind,
-                    body,
-                    len(body),
-                    "\n".join(refs),
-                    doc.get("content_type", "") or "",
-                    doc.get("character_name", "") or "",
-                    doc.get("activity_name", "") or "",
-                ),
-            )
-            con.execute(
-                "INSERT INTO fts (rowid, title, tokens, doc_id, coll, kind)"
-                " VALUES (?,?,?,?,?,?)",
-                (
-                    cur.lastrowid,
-                    doc.get("display_title", ""),
-                    tokens,
-                    doc_id,
-                    doc.get("collection_name", "") or "",
-                    kind,
-                ),
-            )
-            documents += 1
-            characters += len(body)
-        log(f"  {pack}: +{documents - count_before} 篇（累计 {documents}）")
+            records.append((pack_index, doc, body, extract_refs(raw_body)))
+
+    slug_map: dict[str, str] = {}
+    profile_re = re.compile(r"chr_\d+_([a-z0-9]+):profiles$")
+    for _, doc, _, _ in records:
+        match = profile_re.search(str(doc.get("document_id") or ""))
+        name = str(doc.get("character_name") or "")
+        if match and name:
+            slug_map[match.group(1)] = name
+
+    seen_titles: set[str] = set()
+    titles: dict[str, str] = {}
+    collections: dict[str, str] = {}
+    raw_refs: dict[str, list[str]] = {}
+    for _, doc, _, refs in records:
+        doc_id = str(doc.get("document_id") or "")
+        if not doc_id or is_noise_doc(doc):
+            continue
+        titles[doc_id] = unique_title(doc, slug_map, seen_titles)
+        collections[doc_id] = fill_collection(doc)
+        raw_refs[doc_id] = refs
+    suffix_titles = {
+        doc_id.rsplit(":", 1)[-1]: title for doc_id, title in titles.items()
+    }
+
+    pack_counts = [0] * len(SOURCE_PACKS)
+    for pack_index, doc, body, _ in records:
+        if pack_index == 0:
+            seen_bodies.add(body)
+        if is_noise_doc(doc):
+            continue
+        # 只在“整理包”里剔除官方包已收录的同一段文字；
+        # 官方包内部相同的短句（如“但……”）属于不同场景，必须保留。
+        if pack_index > 0 and body in seen_bodies:
+            skipped_duplicates += 1
+            continue
+        doc_id = str(doc.get("document_id") or f"{SOURCE_PACKS[pack_index]}:{documents}")
+        kind = str(doc.get("resource_type") or "")
+        title = titles.get(doc_id, str(doc.get("display_title") or ""))
+        coll = collections.get(doc_id, "")
+        refs = resolve_refs(raw_refs.get(doc_id, []), suffix_titles, title)
+        ref_total += len(refs)
+        tokens = " ".join(tokenize(title + " " + body))
+        cur = con.execute(
+            "INSERT INTO docs (doc_id, title, coll, kind, body, chars, refs,"
+            " content_type, character_name, activity_name, doc_kind)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                doc_id,
+                title,
+                coll,
+                kind,
+                body,
+                len(body),
+                "\n".join(refs),
+                doc.get("content_type", "") or "",
+                doc.get("character_name", "") or "",
+                doc.get("activity_name", "") or "",
+                doc.get("kind", "") or "",
+            ),
+        )
+        con.execute(
+            "INSERT INTO fts (rowid, title, tokens, doc_id, coll, kind)"
+            " VALUES (?,?,?,?,?,?)",
+            (
+                cur.lastrowid,
+                title,
+                tokens,
+                doc_id,
+                coll,
+                kind,
+            ),
+        )
+        documents += 1
+        characters += len(body)
+        pack_counts[pack_index] += 1
+    for pack_index, pack in enumerate(SOURCE_PACKS):
+        log(f"  {pack}: +{pack_counts[pack_index]} 篇（累计 {sum(pack_counts[: pack_index + 1])}）")
 
     con.execute(
         "INSERT INTO meta (k, v) VALUES ('documents', ?)", (str(documents),)
@@ -490,6 +673,7 @@ def browse_docs(
     page: int = 1,
     page_size: int = 10,
     content_type: str = "",
+    doc_kind: str = "",
     character: str = "",
     activity: str = "",
     collection: str = "",
@@ -502,6 +686,7 @@ def browse_docs(
         page: 从 1 开始的页码。
         page_size: 每页条数，限制在 1-50。
         content_type: 内容形式，如 dialogue、radio。
+        doc_kind: 上游细形式，如 wiki、mail、task；旧索引没有这一列时忽略。
         character: 角色名精确匹配。
         activity: 活动名精确匹配。
         collection: 集合名精确匹配。
@@ -522,6 +707,7 @@ def browse_docs(
         params.extend(kinds)
     for column, value in (
         ("content_type", content_type),
+        ("doc_kind", doc_kind),
         ("character_name", character),
         ("activity_name", activity),
         ("coll", collection),
@@ -533,8 +719,10 @@ def browse_docs(
     con = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
     try:
         total = con.execute(f"SELECT count(*) FROM docs{where}", params).fetchone()[0]
+        select_cols = "doc_id, title, coll, kind, body, refs"
+        select_cols += ", doc_kind" if "doc_kind" in columns else ", '' AS doc_kind"
         rows = con.execute(
-            "SELECT doc_id, title, coll, kind, body, refs "
+            f"SELECT {select_cols} "
             f"FROM docs{where} ORDER BY id LIMIT ? OFFSET ?",
             [*params, page_size, (page - 1) * page_size],
         ).fetchall()
@@ -549,6 +737,7 @@ def browse_docs(
             body=str(row[4]),
             score=0.0,
             refs=str(row[5]),
+            doc_kind=str(row[6]),
         )
         for row in rows
     ]
@@ -565,10 +754,12 @@ def browse_facets(
     result: dict[str, Any] = {
         "capabilities": {
             "content_type": "content_type" in columns,
+            "doc_kind": "doc_kind" in columns,
             "character": "character_name" in columns,
             "activity": "activity_name" in columns,
         },
         "content_types": [],
+        "doc_kinds": [],
         "characters": [],
         "activities": [],
         "collections": [],
@@ -577,6 +768,7 @@ def browse_facets(
     try:
         for key, column in (
             ("content_types", "content_type"),
+            ("doc_kinds", "doc_kind"),
             ("characters", "character_name"),
             ("activities", "activity_name"),
             ("collections", "coll"),
@@ -633,6 +825,8 @@ def search(
     query_tokens = set(tokenize(query))
     con = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
     try:
+        columns = docs_columns(db_path)
+        doc_kind_col = "d.doc_kind" if "doc_kind" in columns else "''"
         where = "fts MATCH ?"
         params: list[object] = [expression]
         if kinds:
@@ -640,7 +834,7 @@ def search(
             params.extend(kinds)
         rows = con.execute(
             "SELECT d.doc_id, d.title, d.coll, d.kind, d.body, fts.tokens, d.refs,"
-            " bm25(fts) AS score"
+            f" {doc_kind_col}, bm25(fts) AS score"
             " FROM fts JOIN docs d ON d.id = fts.rowid"
             f" WHERE {where} ORDER BY score LIMIT ?",
             (*params, max(top_k * 6, 20)),
@@ -662,14 +856,27 @@ def search(
 
     total_weight = sum(weights.values())
     scored: list[tuple[float, Hit]] = []
-    for doc_id, title, coll, kind, body, doc_tokens, refs, score in rows:
+    for doc_id, title, coll, kind, body, doc_tokens, refs, doc_kind, score in rows:
         if total_weight > 0:
             present = set(doc_tokens.split())
             overlap = sum(w for t, w in weights.items() if t in present) / total_weight
         else:
             overlap = 0.0
         scored.append(
-            (overlap, Hit(doc_id, title, coll, kind, body, score, doc_tokens, refs))
+            (
+                overlap,
+                Hit(
+                    doc_id,
+                    title,
+                    coll,
+                    kind,
+                    body,
+                    score,
+                    doc_tokens,
+                    refs,
+                    doc_kind=doc_kind,
+                ),
+            )
         )
 
     # 用稀有词守住下限：权重最高的一批词必须真正出现，
@@ -714,8 +921,10 @@ def fetch_hits(db_path: Path, doc_ids: list[str]) -> dict[str, Hit]:
     placeholders = ",".join("?" * len(unique))
     con = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
     try:
+        columns = docs_columns(db_path)
+        doc_kind_col = "doc_kind" if "doc_kind" in columns else "'' AS doc_kind"
         rows = con.execute(
-            "SELECT doc_id, title, coll, kind, body, refs FROM docs"
+            f"SELECT doc_id, title, coll, kind, body, refs, {doc_kind_col} FROM docs"
             f" WHERE doc_id IN ({placeholders})",
             unique,
         ).fetchall()
@@ -724,8 +933,19 @@ def fetch_hits(db_path: Path, doc_ids: list[str]) -> dict[str, Hit]:
     finally:
         con.close()
     return {
-        doc_id: Hit(doc_id, title, coll, kind, body, 0.0, "", refs, True)
-        for doc_id, title, coll, kind, body, refs in rows
+        doc_id: Hit(
+            doc_id,
+            title,
+            coll,
+            kind,
+            body,
+            0.0,
+            "",
+            refs,
+            True,
+            doc_kind,
+        )
+        for doc_id, title, coll, kind, body, refs, doc_kind in rows
     }
 
 

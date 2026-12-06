@@ -100,6 +100,8 @@ async def search(plugin: Any):
                     "collection": hit.coll,
                     "kind": hit.kind,
                     "kind_label": hit.kind_label,
+                    "doc_kind": hit.doc_kind,
+                    "doc_kind_label": hit.form_label,
                     "score": round(hit.score, 1),
                     "semantic": hit.semantic,
                     "chars": len(hit.body),
@@ -124,6 +126,7 @@ async def browse(plugin: Any):
         1, min(int(request.query.get("page_size", 10, type=int) or 10), 50)
     )
     content_type = (request.query.get("content_type") or "").strip()
+    doc_kind = (request.query.get("doc_kind") or "").strip()
     character = (request.query.get("character") or "").strip()
     activity = (request.query.get("activity") or "").strip()
     collection = (request.query.get("collection") or "").strip()
@@ -133,6 +136,7 @@ async def browse(plugin: Any):
         page,
         page_size,
         content_type=content_type,
+        doc_kind=doc_kind,
         character=character,
         activity=activity,
         collection=collection,
@@ -166,6 +170,7 @@ async def browse(plugin: Any):
             "facets": facets,
             "filters": {
                 "content_type": content_type,
+                "doc_kind": doc_kind,
                 "character": character,
                 "activity": activity,
                 "collection": collection,
@@ -177,6 +182,8 @@ async def browse(plugin: Any):
                     "collection": hit.coll,
                     "kind": hit.kind,
                     "kind_label": hit.kind_label,
+                    "doc_kind": hit.doc_kind,
+                    "doc_kind_label": hit.form_label,
                     "chars": len(hit.body),
                     "body": hit.body,
                     "refs": hit.ref_list[:60],

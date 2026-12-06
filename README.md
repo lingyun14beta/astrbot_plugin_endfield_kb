@@ -5,7 +5,7 @@
 - 代码仓库：<https://github.com/lingyun14beta/astrbot_plugin_endfield_kb>
 - 索引仓库：<https://github.com/lingyun14beta/astrbot-endfield-kb-index>
 
-- 17,177 篇 / 384 万字，覆盖剧情原文、中枢档案、角色档案与语音、PRTS 整理资料
+- 17,056 篇 / 381 万字，覆盖剧情原文、中枢档案、角色档案与语音、PRTS 整理资料
 - 原文带说话人，整理资料的出处单独存为元数据
 - 提供 LLM 工具、WebUI 控制台和 `zmd` 指令三种入口
 
@@ -89,17 +89,17 @@ python build_index.py --corpus <目录>     # 指定语料目录
 python build_index.py --out <文件>        # 只构建，用于打包发布
 
 # 写入本仓库自己的索引修订号（推荐），插件据此判断更新
-python build_index.py --index-version 1.7.2-r1
+python build_index.py --index-version 1.7.2-r3
 ```
 
-约 30–60 秒，产出 40 MB 左右的 SQLite 文件。
+约 40–80 秒，产出 40 MB 左右的 SQLite 文件。
 
 ### 索引目录结构
 
 ```
 data/plugin_data/astrbot_plugin_endfield_kb/index/
 ├─ current.json                          # 指针：当前文件与版本
-├─ endfield_kb-endfield-1.7.2-r1.sqlite3 # 当前索引
+├─ endfield_kb-endfield-1.7.2-r3.sqlite3 # 当前索引
 └─ endfield_kb-*.sqlite3.zip             # 待导入的压缩包（可选）
 ```
 
@@ -111,8 +111,10 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 
 | 例子 | 含义 |
 |---|---|
-| `1.7.2-r1` | 当前索引：语料 1.7.2，新增武陵城、应龙关、景玉谷等区域，schema 仍为 2 |
-| `1.6.3-r3` | 上一版：1.6.3 语料，索引增加内容形式 / 角色 / 活动元数据 |
+| `1.7.2-r3` | **当前索引**：清理噪声、标题去重、引用解析、空集合回填；`doc_kind` 继续保留 |
+| `1.7.2-r2` | 上一版：增加 `doc_kind`，区分图鉴、短文、邮件、任务、提示、语音与互动 |
+| `1.7.2-r1` | 历史版本：语料升到 1.7.2，新增武陵城、应龙关、景玉谷等区域 |
+| `1.6.3-r3` | 历史版本：1.6.3 语料，增加内容形式 / 角色 / 活动元数据 |
 | `1.6.3-r2` | 历史修订：清理游戏模板占位符，重新发布 |
 | `1.6.3-r1` | 历史修订：第一次编译发布 |
 
