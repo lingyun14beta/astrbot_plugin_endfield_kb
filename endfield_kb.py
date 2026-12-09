@@ -457,6 +457,7 @@ def build_index(
     db_path: Path,
     log=print,
     index_version: str = "",
+    db_sequence: int = 0,
 ) -> dict[str, object]:
     """从 PRTS 语料发布目录重建中文索引。
 
@@ -466,6 +467,7 @@ def build_index(
         log: 进度输出函数。
         index_version: 本仓库自己的索引修订号（如 ``1.6.3-r1``），写入 meta
             供插件比较版本；留空表示不写，插件回退到语料的 release 名。
+        db_sequence: 单调递增的数据库序号，用于三版本兼容窗口；0 表示不写。
 
     Returns:
         含文档数、字符数、耗时、体积的统计字典。
@@ -602,6 +604,11 @@ def build_index(
         con.execute(
             "INSERT INTO meta (k, v) VALUES ('index_version', ?)",
             (index_version.strip(),),
+        )
+    if db_sequence > 0:
+        con.execute(
+            "INSERT INTO meta (k, v) VALUES ('db_sequence', ?)",
+            (str(db_sequence),),
         )
     con.execute("INSERT INTO meta (k, v) VALUES ('refs', ?)", (str(ref_total),))
     con.execute("INSERT INTO meta (k, v) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))

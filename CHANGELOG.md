@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.32
+
+- 索引清单新增兼容字段：`manifest_version`、`db_sequence`、`compatible_since`、`min_plugin_version`
+- `/zmd更新` 下载前检查字段：清单格式过高、插件过低、本地数据库低于兼容下限、远端降级都会拒绝，并保留旧索引
+- 兼容窗口按「含当前共 3 个数据库」：R6 支持 R4/R5/R6，R7 支持 R5/R6/R7
+- 旧库没有 `db_sequence` 时从 `index_version` 的 `-rN` 推断；旧 manifest 没有新字段时按旧逻辑放行
+- 构建/打包支持写入 `db_sequence`，`/zmd状态` 显示数据库序号
+
 ## v1.4.31
 
 - 索引新增 `doc_kind`，区分同为「原文」的图鉴、短文、邮件、任务、加载提示、语音与角色互动；`kind` 仍是原文来源分类

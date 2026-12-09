@@ -120,6 +120,25 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 
 修订号只表示「我们这边的优化」，不代表游戏或语料出了新版本。索引里写入 `meta.index_version`，控制台显示的、更新比较用的都是它；没有这个字段的旧索引回退到语料 release 名。
 
+### 兼容窗口
+
+清单里新增三个兼容字段：
+
+| 字段 | 作用 |
+|---|---|
+| `db_sequence` | 数据库序号，单调递增 |
+| `compatible_since` | 允许升级的最旧数据库序号 |
+| `min_plugin_version` | 允许升级的最低插件版本 |
+
+插件按「含当前共 3 个数据库」判断：
+
+```
+R6 → 支持 R4 / R5 / R6
+R7 → 支持 R5 / R6 / R7
+```
+
+本地数据库低于 `compatible_since`，或插件低于 `min_plugin_version` 时，`/zmd更新` 会拒绝下载并保留旧索引，提示重新安装最新数据库。
+
 ## 使用
 
 ### LLM 工具

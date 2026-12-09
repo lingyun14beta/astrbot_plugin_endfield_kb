@@ -81,7 +81,7 @@ class Updater:
             shutil.rmtree(work, ignore_errors=True)
 
     async def check_update(self) -> dict[str, Any]:
-        """比较本地与远端版本，不下载。"""
+        """比较本地与远端版本，不下载；同时检查插件/数据库兼容性。"""
         manifest, source = await index_fetch.fetch_manifest(self.manifest_urls())
         current = self.plugin.local_release or versioning.version_key(
             self.plugin.meta.get("index_version") or self.plugin.meta.get("release", "")
@@ -92,9 +92,16 @@ class Updater:
                 "remote": None,
                 "current": current,
                 "up_to_date": True,
+                "compatible": False,
                 "message": "无法获取更新清单（网络或镜像不可达）",
             }
+        compat = versioning.compatibility(
+            manifest, self.plugin.meta, versioning.plugin_version()
+        )
         remote_key = versioning.version_key(str(manifest.get("release_id") or ""))
+        message = ""
+        if not compat["ok"]:
+            message = f"新索引暂不可用：{compat['reason']}"
         return {
             "ok": True,
             "current": current,
@@ -103,18 +110,32 @@ class Updater:
                 "documents": manifest.get("documents"),
                 "size": manifest.get("size"),
                 "built_at": manifest.get("built_at"),
+                "db_sequence": compat["remote_sequence"],
+                "compatible_since": compat["minimum_sequence"],
+                "min_plugin_version": compat["minimum_plugin"],
             },
-            "up_to_date": bool(current) and remote_key == current,
+            "up_to_date": bool(current) and remote_key == current and compat["ok"],
+            "compatible": compat["ok"],
+            "compatibility_reason": compat["reason"],
+            "message": message,
             "source": source,
         }
 
     async def apply_update(self) -> dict[str, Any]:
-        """下载并安装最新索引；已最新或远端更旧时不下载。"""
+        """下载并安装最新索引；已最新、不兼容或远端更旧时不下载。"""
         manifest, _ = await index_fetch.fetch_manifest(self.manifest_urls())
         current = self.plugin.local_release or versioning.version_key(
             self.plugin.meta.get("index_version") or self.plugin.meta.get("release", "")
         )
         if manifest:
+            compat = versioning.compatibility(
+                manifest, self.plugin.meta, versioning.plugin_version()
+            )
+            if not compat["ok"]:
+                return {
+                    "ok": False,
+                    "message": f"新索引不可用：{compat['reason']}",
+                }
             remote = versioning.version_key(str(manifest.get("release_id") or ""))
             if remote and current and remote == current:
                 return {

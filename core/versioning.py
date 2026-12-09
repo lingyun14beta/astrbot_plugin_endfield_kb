@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from .. import index_fetch
@@ -17,6 +18,105 @@ DEFAULT_INDEX_URLS = (
     f"{GH_BASE}/releases/latest/download/endfield_kb-latest.sqlite3.zip\n"
     f"{MS_BASE}/repo?Revision=master&FilePath=endfield_kb-latest.sqlite3.zip"
 )
+SUPPORTED_DB_WINDOW = 3
+SUPPORTED_MANIFEST_VERSION = 1
+
+
+def plugin_version() -> str:
+    """从 metadata.yaml 读取当前插件版本，读不到时返回空串。"""
+    path = Path(__file__).resolve().parent.parent / "metadata.yaml"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = re.search(r"^version:\s*[\"']?v?([0-9][^\s\"']*)", text, re.M)
+    return match.group(1) if match else ""
+
+
+def db_sequence(value: object) -> int:
+    """把 ``db_sequence``、``index_version`` 或 ``release_id`` 归一成序号。
+
+    优先使用显式整数；否则取末尾的 ``-rN``。``1.8.0-r1`` 这种游戏版本
+    不能直接当全局序号，应该由发布清单显式写 ``db_sequence``。
+    """
+    if isinstance(value, int):
+        return value
+    text = str(value or "").strip()
+    if text.isdigit():
+        return int(text)
+    match = re.search(r"(?:^|-)r(\d+)$", text, re.I)
+    return int(match.group(1)) if match else 0
+
+
+def local_db_sequence(meta: dict[str, Any]) -> int:
+    """读取本地索引的数据库序号，旧索引回退到 ``index_version``。"""
+    return db_sequence(meta.get("db_sequence")) or db_sequence(
+        meta.get("index_version") or meta.get("release")
+    )
+
+
+def compatibility(
+    manifest: dict[str, Any],
+    meta: dict[str, Any],
+    current_plugin: str,
+) -> dict[str, Any]:
+    """判断远端清单能否被当前插件和本地数据库接受。
+
+    Args:
+        manifest: 更新清单。
+        meta: 本地索引的 meta 表内容。
+        current_plugin: 当前插件版本。
+
+    Returns:
+        含 ok、reason、local_sequence、remote_sequence、minimum_sequence、
+        minimum_plugin 的字典。
+    """
+    remote = db_sequence(manifest.get("db_sequence")) or db_sequence(
+        manifest.get("release_id")
+    )
+    minimum = db_sequence(manifest.get("compatible_since"))
+    local = local_db_sequence(meta)
+    minimum_plugin = str(
+        manifest.get("min_plugin_version") or manifest.get("plugin_min_version") or ""
+    ).strip()
+    manifest_version = int(manifest.get("manifest_version") or 1)
+
+    def result(ok: bool, reason: str = "") -> dict[str, Any]:
+        return {
+            "ok": ok,
+            "reason": reason,
+            "local_sequence": local,
+            "remote_sequence": remote,
+            "minimum_sequence": minimum,
+            "minimum_plugin": minimum_plugin,
+            "manifest_version": manifest_version,
+        }
+
+    if manifest_version > SUPPORTED_MANIFEST_VERSION:
+        return result(
+            False,
+            f"清单格式版本 {manifest_version} 高于当前插件支持的 "
+            f"{SUPPORTED_MANIFEST_VERSION}",
+        )
+    if minimum_plugin and not current_plugin:
+        return result(False, "无法识别当前插件版本，已跳过")
+    if minimum_plugin and current_plugin:
+        if compare(current_plugin, minimum_plugin) < 0:
+            return result(
+                False,
+                f"需要插件 ≥ {minimum_plugin}，当前 {current_plugin}",
+            )
+    if minimum and not local:
+        return result(False, "无法识别本地数据库版本，请重新安装最新数据库")
+    if minimum and local < minimum:
+        return result(
+            False,
+            f"本地数据库序号 {local} 低于兼容下限 {minimum}，请重新安装最新数据库",
+        )
+    if remote and local and remote < local:
+        return result(False, f"远端数据库序号 {remote} 低于本地 {local}，已取消降级")
+    return result(True)
+
 
 
 def version_key(value: str) -> str:

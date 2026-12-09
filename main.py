@@ -337,6 +337,8 @@ class EndfieldKBPlugin(Star):
         ]
         if index_version:
             lines.append(f"索引版本：{index_version}")
+        if self.meta.get("db_sequence"):
+            lines.append(f"数据库序号：{self.meta.get('db_sequence')}")
         lines.append(f"文件：{self.db_path.name}（{self.index_source}）")
         return "\n".join(lines)
 
