@@ -3,181 +3,232 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>终末地知识库</title>
+    <title>终末地档案库</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <div class="ark-shell">
-      <header class="ark-topbar">
-        <div class="ark-brand">
-          <p class="ark-code">EF-KB / 01 · LOCAL ARCHIVE</p>
-          <h1 class="ark-title">终末地知识库</h1>
-          <p class="ark-sub">ENDFIELD FIELD ARCHIVE · BM25 CONSOLE</p>
+    <div class="app">
+      <header class="cmd">
+        <div class="cmd-brand">
+          <span class="cmd-mark" aria-hidden="true"></span>
+          <span class="cmd-word"><b>EF-KB</b><em>终末地档案库</em></span>
         </div>
-        <dl class="ark-stats" id="stats" aria-label="索引统计">
-          <div class="ark-stat">
-            <dt>篇目</dt>
-            <dd id="stat-docs">—</dd>
-          </div>
-          <div class="ark-stat">
-            <dt>字数</dt>
-            <dd id="stat-chars">—</dd>
-          </div>
-          <div class="ark-stat">
-            <dt>索引</dt>
-            <dd id="stat-size">—</dd>
-          </div>
-          <div class="ark-stat">
-            <dt>构建</dt>
-            <dd id="stat-built">—</dd>
-          </div>
-        </dl>
+
+        <form class="cmd-search" id="search-form" role="search">
+          <span class="cmd-slash" aria-hidden="true">/</span>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="粘贴原文片段，或输入人名、地名、关键词"
+            aria-label="检索词"
+          />
+          <button
+            class="cmd-clear"
+            id="q-clear"
+            type="button"
+            aria-label="清空检索词"
+            hidden
+          >
+            ×
+          </button>
+          <button class="cmd-go" id="submit" type="submit">检索</button>
+        </form>
+
+        <div class="cmd-tools">
+          <button class="cmd-btn" id="palette-open" type="button">
+            命令<span class="cmd-kbd">Ctrl K</span>
+          </button>
+          <button class="cmd-btn" id="maintain" type="button">维护</button>
+        </div>
       </header>
 
-      <section class="ark-query" aria-labelledby="query-label">
-        <div class="ark-query-head">
-          <p class="ark-kicker" id="query-label">QUERY INPUT / 检索</p>
-          <div class="ark-mode" role="tablist" aria-label="检索或浏览">
-            <button type="button" class="ark-mode-btn is-active" data-mode="search" role="tab" aria-selected="true">检索</button>
-            <button type="button" class="ark-mode-btn" data-mode="browse" role="tab" aria-selected="false">浏览</button>
+      <div class="cols">
+        <nav class="rail" id="rail" data-open="false" aria-label="索引分类">
+          <div class="rail-head">
+            <p class="kicker">INDEX / 索引</p>
+            <button
+              class="rail-toggle"
+              id="rail-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="rail-scroll"
+            >
+              筛选
+            </button>
           </div>
-        </div>
-        <form class="ark-form" id="search-form" role="search">
-          <label class="ark-input-wrap" for="q">
-            <span class="ark-input-index" aria-hidden="true">01</span>
-            <input
-              id="q"
-              name="q"
-              type="search"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="粘贴原文片段，或输入人名、地名、关键词"
-              aria-describedby="query-hint"
-            />
-          </label>
-          <button class="ark-submit" id="submit" type="submit">
-            <span class="ark-submit-bar" aria-hidden="true"></span>
-            检索
-          </button>
-        </form>
-        <div class="ark-query-meta" id="query-meta">
-          <div class="ark-filters" role="group" aria-label="检索范围与条数">
-            <label class="ark-field">
-              <span class="ark-field-label">范围</span>
-              <select id="scope" name="scope">
-                <option value="">全部</option>
-                <option value="story">剧情原文</option>
-                <option value="archive">中枢档案</option>
-                <option value="wiki">整理资料</option>
-                <option value="character">角色资料</option>
-              </select>
-            </label>
-            <label class="ark-field">
-              <span class="ark-field-label">上限</span>
-              <select id="limit" name="limit">
-                <option value="10">10</option>
-                <option value="20">20</option>
-                <option value="30" selected>30</option>
-                <option value="50">50</option>
-              </select>
-            </label>
+          <div class="rail-scroll" id="rail-scroll">
+            <ul class="rail-scopes" id="scopes"></ul>
+            <div class="rail-facets" id="facets"></div>
           </div>
-          <div class="ark-toggles">
-            <label class="ark-toggle">
-              <input id="rewrite" type="checkbox" />
-              <span>关键词改写</span>
-              <span class="ark-toggle-note">调用对话模型，较慢</span>
-            </label>
-            <label class="ark-toggle">
-              <input id="semantic" type="checkbox" />
-              <span>语义检索</span>
-              <span class="ark-toggle-note" id="semantic-note">读取中…</span>
-            </label>
-          </div>
-        </div>
-        <p class="ark-hint" id="query-hint">
-          支持长原句、少量错字与 OCR 噪声；按 <kbd>/</kbd> 聚焦输入框。
-        </p>
-        <ul class="ark-examples" id="examples" aria-label="示例查询">
-          <li><button type="button" data-q="围陋村植禾">围陋村植禾</button></li>
-          <li><button type="button" data-q="小禾庄 祈愿树">小禾庄 祈愿树</button></li>
-          <li><button type="button" data-q="协议源石是什么">协议源石是什么</button></li>
-          <li><button type="button" data-q="哪儿有自己和自己道歉的">台词片段</button></li>
-        </ul>
-        <div class="ark-browse" id="browse-bar" hidden>
-          <p class="ark-hint">按分类查看索引里已有的条目，点一条看完整正文。</p>
-          <div class="ark-categories" id="categories" role="group" aria-label="资料分类"></div>
-          <div class="ark-subfilters" id="subfilters" hidden></div>
-        </div>
-        <div class="ark-toolbar">
-          <button type="button" class="ark-tool" id="check-update">检查更新</button>
-          <button type="button" class="ark-tool" id="import-index">导入索引</button>
-          <p class="ark-update-status" id="update-status" role="status" aria-live="polite"></p>
-        </div>
-      </section>
+        </nav>
 
-      <main class="ark-stage" id="stage">
-        <section class="ark-results" aria-labelledby="results-label">
-          <div class="ark-section-head">
-            <p class="ark-kicker" id="results-label">RESULTS / 命中</p>
-            <p class="ark-readout" id="readout" aria-live="polite">等待检索</p>
+        <section class="listpane" aria-labelledby="list-label">
+          <div class="pane-head">
+            <p class="kicker" id="list-label">RESULTS / 命中</p>
+            <p class="readout" id="readout" aria-live="polite">等待检索</p>
           </div>
-          <div class="ark-list-wrap">
-            <ol class="ark-list" id="list"></ol>
-            <div class="ark-placeholder" id="placeholder">
-              <p class="ark-placeholder-index" aria-hidden="true">02</p>
-              <p>粘贴一段记得的原文，或输入专名与关键词。</p>
-              <p class="ark-placeholder-note">
-                整篇文档就是一个场景，命中后直接给出完整原文。
+          <div class="listwrap">
+            <ol class="rows" id="rows"></ol>
+            <div class="idle" id="idle">
+              <p class="idle-index" aria-hidden="true">02</p>
+              <p class="idle-title">粘贴一段记得的原文。</p>
+              <p class="idle-note">
+                整篇文档就是一个场景，命中后右侧直接给出完整原文。也可以点左侧分类逐条翻。
               </p>
+              <ul class="idle-examples" id="examples" aria-label="示例查询">
+                <li><button type="button" data-q="围陋村植禾">围陋村植禾</button></li>
+                <li><button type="button" data-q="小禾庄 祈愿树">小禾庄 祈愿树</button></li>
+                <li><button type="button" data-q="协议源石是什么">协议源石是什么</button></li>
+                <li><button type="button" data-q="自己和自己道歉">台词片段</button></li>
+              </ul>
             </div>
           </div>
-          <nav class="ark-pager" id="pager" aria-label="结果分页" hidden>
-            <button type="button" class="ark-pager-btn" id="pager-prev">上一页</button>
-            <label class="ark-pager-jump">
+          <nav class="pager" id="pager" aria-label="结果分页" hidden>
+            <button type="button" class="pager-btn" id="pager-prev">上一页</button>
+            <label class="pager-jump">
               <input
                 id="pager-input"
-                class="ark-pager-input"
+                class="pager-input"
                 type="number"
                 min="1"
                 step="1"
                 inputmode="numeric"
                 aria-label="跳转页码"
               />
-              <span class="ark-pager-total" id="pager-total">/ 1</span>
+              <span class="pager-total" id="pager-total">/ 1</span>
             </label>
-            <button type="button" class="ark-pager-btn" id="pager-next">下一页</button>
+            <button type="button" class="pager-btn" id="pager-next">下一页</button>
           </nav>
         </section>
 
-        <aside class="ark-detail" id="detail" aria-labelledby="detail-label">
-          <div class="ark-section-head">
-            <p class="ark-kicker" id="detail-label">DOSSIER / 原文</p>
-            <p class="ark-readout" id="detail-meta">未选择</p>
+        <aside class="dossier" id="dossier" aria-labelledby="dossier-label">
+          <div class="dossier-head">
+            <div class="dossier-bar">
+              <p class="kicker" id="dossier-label">DOSSIER / 原文</p>
+              <div class="dossier-actions">
+                <div class="reader-size" role="group" aria-label="正文字号">
+                  <button type="button" id="reader-smaller" aria-label="缩小正文字号">
+                    A−
+                  </button>
+                  <button type="button" id="reader-larger" aria-label="放大正文字号">
+                    A+
+                  </button>
+                </div>
+                <button type="button" class="dossier-btn" id="copy-body">
+                  复制全文
+                </button>
+                <button
+                  type="button"
+                  class="dossier-btn dossier-close"
+                  id="dossier-close"
+                  aria-label="关闭原文面板"
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+            <div class="dossier-heading" id="dossier-heading"></div>
           </div>
-          <div class="ark-detail-body" id="detail-body">
-            <p class="ark-detail-empty">从左侧选择一条结果，这里显示完整正文与来源信息。</p>
+          <div class="dossier-scroll" id="dossier-scroll" tabindex="-1">
+            <div class="dossier-body" id="dossier-body">
+              <p class="dossier-empty">
+                从左侧选择一条，这里显示完整正文与来源信息。
+              </p>
+            </div>
           </div>
+          <span class="dossier-progress" id="dossier-progress" aria-hidden="true"></span>
         </aside>
-      </main>
+      </div>
 
-      <footer class="ark-footbar">
-        <p id="release">语料：PRTS 终末地本地语料</p>
-        <p class="ark-foot-note">标注“整理”的条目为二次整理资料，引用请以“原文”为准。</p>
+      <footer class="statusline">
+        <p class="status-index" id="status-index">读取索引…</p>
+        <p class="status-hint">
+          <kbd>/</kbd> 检索 · <kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 打开 ·
+          <kbd>Ctrl</kbd>+<kbd>K</kbd> 命令
+        </p>
       </footer>
     </div>
 
-    <dialog class="ark-dialog" id="import-dialog" aria-labelledby="import-title">
-      <form class="ark-dialog-inner" id="import-form">
-        <header class="ark-dialog-head">
+    <dialog
+      class="sheet"
+      id="maintain-dialog"
+      aria-labelledby="maintain-title"
+      tabindex="-1"
+      autofocus
+    >
+      <form method="dialog" class="sheet-inner" id="maintain-form">
+        <header class="sheet-head">
           <div>
-            <p class="ark-kicker">IMPORT / 导入</p>
-            <h2 class="ark-dialog-title" id="import-title">导入索引</h2>
+            <p class="kicker">MAINTENANCE / 维护</p>
+            <h2 class="sheet-title" id="maintain-title">索引与检索设置</h2>
           </div>
-          <button type="button" class="ark-dialog-close" id="import-close" aria-label="关闭">×</button>
+          <button class="sheet-close" value="close" aria-label="关闭">×</button>
         </header>
 
-        <div class="ark-seg" role="tablist" aria-label="导入方式">
+        <div class="sheet-body">
+          <section class="block">
+            <p class="block-label">检索设置</p>
+            <label class="switch">
+              <input id="opt-rewrite" type="checkbox" />
+              <span class="switch-text">
+                <b>关键词改写</b>
+                <em>调用对话模型把口语问句改写成检索词，较慢。</em>
+              </span>
+            </label>
+            <label class="switch">
+              <input id="opt-semantic" type="checkbox" />
+              <span class="switch-text">
+                <b>语义检索</b>
+                <em id="semantic-note">读取中…</em>
+              </span>
+            </label>
+            <label class="field">
+              <span class="field-label">每页上限</span>
+              <select id="opt-limit">
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="30" selected>30</option>
+                <option value="50">50</option>
+              </select>
+            </label>
+          </section>
+
+          <section class="block">
+            <p class="block-label">索引</p>
+            <dl class="facts-grid" id="index-facts">
+              <div><dt>篇目</dt><dd id="fact-docs">—</dd></div>
+              <div><dt>字数</dt><dd id="fact-chars">—</dd></div>
+              <div><dt>出处</dt><dd id="fact-refs">—</dd></div>
+              <div><dt>体积</dt><dd id="fact-size">—</dd></div>
+              <div><dt>构建</dt><dd id="fact-built">—</dd></div>
+              <div><dt>索引</dt><dd id="fact-version">—</dd></div>
+            </dl>
+            <div class="block-actions">
+              <button type="button" class="btn" id="check-update">检查更新</button>
+              <button type="button" class="btn" id="import-index">导入索引</button>
+              <p class="inline-status" id="update-status" role="status" aria-live="polite"></p>
+            </div>
+          </section>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="sheet" id="import-dialog" aria-labelledby="import-title">
+      <form class="sheet-inner" id="import-form">
+        <header class="sheet-head">
+          <div>
+            <p class="kicker">IMPORT / 导入</p>
+            <h2 class="sheet-title" id="import-title">导入索引</h2>
+          </div>
+          <button type="button" class="sheet-close" id="import-close" aria-label="关闭">
+            ×
+          </button>
+        </header>
+
+        <div class="seg" role="tablist" aria-label="导入方式">
           <button type="button" role="tab" id="tab-file" data-mode="file" aria-selected="true">
             上传文件
           </button>
@@ -186,10 +237,10 @@
           </button>
         </div>
 
-        <div class="ark-dialog-body">
+        <div class="sheet-body">
           <div data-panel="file">
             <input id="import-file" type="file" accept=".zip,.gz,.sqlite3" />
-            <p class="ark-hint">支持 .zip / .gz / .sqlite3，单文件不超过 100 MB。</p>
+            <p class="hint">支持 .zip / .gz / .sqlite3，单文件不超过 100 MB。</p>
           </div>
           <div data-panel="url" hidden>
             <input
@@ -198,20 +249,41 @@
               inputmode="url"
               placeholder="https://github.com/.../endfield_kb-latest.sqlite3.zip"
             />
-            <p class="ark-hint">支持 GitHub Release、ModelScope 直链（仅公网 https）；.zip / .gz / .sqlite3。</p>
+            <p class="hint">
+              支持 GitHub Release、ModelScope 直链（仅公网 https）；.zip / .gz / .sqlite3。
+            </p>
           </div>
-          <p class="ark-dialog-status" id="import-status" role="status"></p>
-          <div class="ark-import-track" id="import-track" data-state="idle" aria-hidden="true">
-            <span class="ark-import-fill"></span>
-            <span class="ark-import-scan"></span>
+          <p class="inline-status" id="import-status" role="status"></p>
+          <div class="track" id="import-track" data-state="idle" aria-hidden="true">
+            <span class="track-fill"></span>
+            <span class="track-scan"></span>
           </div>
         </div>
 
-        <footer class="ark-dialog-foot">
-          <button type="button" class="ark-tool" id="import-cancel">取消</button>
-          <button type="submit" class="ark-tool" data-tone="primary" id="import-submit">开始导入</button>
+        <footer class="sheet-foot">
+          <button type="button" class="btn" id="import-cancel">取消</button>
+          <button type="submit" class="btn" data-tone="primary" id="import-submit">
+            开始导入
+          </button>
         </footer>
       </form>
+    </dialog>
+
+    <dialog class="sheet sheet-palette" id="palette-dialog" aria-label="命令面板">
+      <div class="sheet-inner">
+        <div class="palette-input">
+          <span aria-hidden="true">›</span>
+          <input
+            id="palette-q"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="输入命令或分类名"
+            aria-label="命令"
+          />
+        </div>
+        <ul class="palette-list" id="palette-list" role="listbox" aria-label="命令列表"></ul>
+      </div>
     </dialog>
 
     <script type="module" src="./app.js"></script>

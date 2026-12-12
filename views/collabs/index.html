@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN" data-ark-theme="endfield" data-ark-depth="complex">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>终末地联名</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="masthead">
+        <span class="masthead-brand">
+          <span class="masthead-mark" aria-hidden="true"></span>
+          ENDFIELD <b>/</b> EXTERNAL RELATIONS
+        </span>
+        <span class="masthead-meta">更新 <b id="built-at">—</b></span>
+      </header>
+
+      <section class="hero" aria-labelledby="hero-title">
+        <span class="hero-mark hero-mark--tl" aria-hidden="true"></span>
+        <span class="hero-mark hero-mark--br" aria-hidden="true"></span>
+        <div class="hero-top">
+          <div class="hero-title">
+            <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>对外合作 / 品牌联名</p>
+            <h1 id="hero-title">联名</h1>
+            <p class="hero-en">COLLABORATION&nbsp;ARCHIVE</p>
+            <p class="hero-range" id="hero-range">—</p>
+          </div>
+          <p class="hero-note" id="hero-note">正在读取联名库…</p>
+        </div>
+        <dl class="hero-stats" id="hero-stats" aria-label="联名统计"></dl>
+      </section>
+
+      <div class="toolbar">
+        <label class="search">
+          <span class="search-label" aria-hidden="true">检索</span>
+          <input
+            id="search"
+            type="search"
+            placeholder="品牌 / 联名 / 备注"
+            autocomplete="off"
+          />
+        </label>
+        <button
+          class="toolbar-toggle"
+          id="filter-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="rail"
+        >
+          筛选<span id="filter-count">全部</span>
+        </button>
+        <div class="active-filters" id="active-filters" role="status" aria-live="polite"></div>
+        <span class="toolbar-note">按开始时间倒序</span>
+      </div>
+
+      <div class="body">
+        <aside class="rail" id="rail" aria-label="筛选条件">
+          <div class="rail-inner" id="rail-inner"></div>
+          <button class="rail-clear" id="clear-filters" type="button" hidden>
+            清除全部筛选
+          </button>
+        </aside>
+
+        <main class="content">
+          <div class="index-head">
+            <span>INDEX / 收录</span>
+            <span id="count">0 条</span>
+          </div>
+          <section id="list" class="timeline" aria-label="联名列表"></section>
+        </main>
+      </div>
+
+      <section id="forward" class="forward" aria-label="前瞻" hidden></section>
+
+      <footer class="colophon">
+        <span>ENDFIELD / EXTERNAL RELATIONS</span>
+        <span>时间按北京时间显示 · 来源与可信度已标注</span>
+      </footer>
+    </div>
+
+    <script src="app.js?v=20261212b"></script>
+  </body>
+</html>

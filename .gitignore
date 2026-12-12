@@ -5,3 +5,8 @@ __pycache__/
 *.zip
 *.gz
 data/
+
+# 凭证：cookie / token 只放本机
+*cookie*
+*.token
+*.secret

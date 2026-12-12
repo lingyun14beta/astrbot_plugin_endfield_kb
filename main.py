@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import sqlite3
 import time
 from dataclasses import field
 from pathlib import Path
@@ -161,6 +162,18 @@ class EndfieldKBPlugin(Star):
             ["POST"],
             "切换语义检索",
         )
+        context.register_web_api(
+            f"/{PLUGIN_NAME}/collabs",
+            self.page_collabs,
+            ["GET"],
+            "联名资料列表",
+        )
+        context.register_web_api(
+            f"/{PLUGIN_NAME}/collab",
+            self.page_collab,
+            ["GET"],
+            "联名资料详情",
+        )
 
     # ---------------------------------------------------------------- 初始化
 
@@ -311,6 +324,12 @@ class EndfieldKBPlugin(Star):
     async def page_semantic_save(self):
         return await webapi.semantic_save(self)
 
+    async def page_collabs(self):
+        return await webapi.collabs(self)
+
+    async def page_collab(self):
+        return await webapi.collab(self)
+
     # ---------------------------------------------------------------- 指令
 
     def _status_text(self) -> str:
@@ -340,6 +359,22 @@ class EndfieldKBPlugin(Star):
         if self.meta.get("db_sequence"):
             lines.append(f"数据库序号：{self.meta.get('db_sequence')}")
         lines.append(f"文件：{self.db_path.name}（{self.index_source}）")
+        curated = self.index_dir / "curated.sqlite3"
+        if curated.is_file():
+            try:
+                con = sqlite3.connect(
+                    f"file:{curated.as_posix()}?mode=ro", uri=True
+                )
+                try:
+                    collabs = con.execute("SELECT count(*) FROM collabs").fetchone()[0]
+                    instances = con.execute(
+                        "SELECT count(*) FROM collab_instances"
+                    ).fetchone()[0]
+                finally:
+                    con.close()
+                lines.append(f"联名库：{collabs} 个联名 / {instances} 条落地")
+            except sqlite3.Error:
+                lines.append("联名库：无法读取")
         return "\n".join(lines)
 
     @staticmethod
@@ -419,8 +454,14 @@ class EndfieldKBPlugin(Star):
             yield event.plain_result(result.get("message") or "已是最新。")
             return
         if result.get("ok"):
+            extra = ""
+            if result.get("curated"):
+                extra = (
+                    f"（含联名库 {result.get('curated_collabs')} 个联名 / "
+                    f"{result.get('curated_instances')} 条落地）"
+                )
             yield event.plain_result(
-                f"索引已更新：{result.get('release')} / {result.get('documents')} 篇\n\n"
+                f"索引已更新：{result.get('release')} / {result.get('documents')} 篇{extra}\n\n"
                 + self._status_text()
             )
         else:

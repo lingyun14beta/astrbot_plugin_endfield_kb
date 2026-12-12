@@ -5,6 +5,12 @@
     "type": "string",
     "default": ""
   },
+  "curated_path": {
+    "description": "联名资料库路径",
+    "hint": "留空使用索引目录下的 curated.sqlite3；也可以填单独的绝对路径。",
+    "type": "string",
+    "default": ""
+  },
   "custom_sources": {
     "description": "自定义下载源",
     "hint": "关闭时只用内置的 GitHub + ModelScope 地址；开启后下面两个列表才会出现，并优先使用你填的地址（留空仍回退到内置地址）。",

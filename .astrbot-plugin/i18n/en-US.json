@@ -7,9 +7,14 @@
       "searching": "Searching…",
       "failed": "Search failed",
       "noSelection": "Nothing selected",
-      "detailEmpty": "Pick a result on the left to read the full passage and its source.",
+      "detailEmpty": "Pick a result to read the full passage and its source.",
       "noHit": "No matches.",
-      "noHitNote": "Try a more specific name or an exact fragment; enable keyword rewriting for paraphrase."
+      "noHitNote": "Try a more specific name or an exact fragment; keyword rewriting lives under Maintenance."
+    },
+    "collabs": {
+      "title": "Endfield Collaborations",
+      "description": "Browse collaborations, offline events, merchandise and platform campaigns by server and region.",
+      "heading": "Collaborations"
     }
   }
 }

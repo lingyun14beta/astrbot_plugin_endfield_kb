@@ -22,6 +22,9 @@ from pathlib import Path
 
 INDEX_GLOB = "endfield_kb*.sqlite3"
 CURRENT_NAME = "current.json"
+CURATED_NAME = "curated.sqlite3"
+CURATED_SCHEMA = 2
+CURATED_MIN_BYTES = 64 * 1024
 MAX_UNPACKED = 512 * 1024 * 1024
 
 
@@ -115,6 +118,109 @@ def validate_db(path: Path, expected_schema: int | None = None) -> dict[str, str
     return meta
 
 
+def validate_curated(path: Path, expected_schema: int = CURATED_SCHEMA) -> dict[str, str]:
+    """校验联名库是否可用。
+
+    Args:
+        path: curated.sqlite3 路径。
+        expected_schema: 期望的 schema 版本。
+
+    Returns:
+        meta 表的键值字典，额外带 ``_instances``（落地条数）。
+
+    Raises:
+        IndexValidationError: 文件缺失、损坏或不是联名库。
+    """
+    if not path.is_file():
+        raise IndexValidationError(f"联名库不存在：{path}")
+    if path.stat().st_size < CURATED_MIN_BYTES:
+        raise IndexValidationError("联名库文件过小，可能下载不完整")
+
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    except sqlite3.Error as exc:
+        raise IndexValidationError(f"无法打开联名库：{exc}") from exc
+
+    try:
+        check = con.execute("PRAGMA quick_check").fetchone()
+        if not check or check[0] != "ok":
+            raise IndexValidationError("联名库完整性检查未通过")
+        tables = {
+            row[0]
+            for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        if "collab_instances" not in tables:
+            raise IndexValidationError("不是联名库：缺少 collab_instances")
+        meta = dict(con.execute("SELECT k, v FROM meta"))
+        instances = con.execute("SELECT count(*) FROM collab_instances").fetchone()[0]
+    except sqlite3.Error as exc:
+        raise IndexValidationError(f"联名库结构异常：{exc}") from exc
+    finally:
+        con.close()
+
+    schema = meta.get("schema_version")
+    if schema is not None and int(schema) != expected_schema:
+        raise IndexValidationError(
+            f"联名库 schema 不匹配：文件 {schema}，插件 {expected_schema}"
+        )
+    meta["_instances"] = str(instances)
+    return meta
+
+
+def classify_members(
+    members: list[Path], expected_schema: int | None = None
+) -> tuple[Path | None, dict[str, str] | None, Path | None, dict[str, str] | None]:
+    """把解压出来的 sqlite 分成剧情索引与联名库。
+
+    Args:
+        members: 解压得到的文件列表。
+        expected_schema: 剧情索引的期望 schema。
+
+    Returns:
+        (索引路径, 索引 meta, 联名库路径, 联名库 meta)；缺失的一项为 None。
+    """
+    story: Path | None = None
+    story_meta: dict[str, str] | None = None
+    curated: Path | None = None
+    curated_meta: dict[str, str] | None = None
+    for member in members:
+        if story is None:
+            try:
+                story_meta = validate_db(member, expected_schema=expected_schema)
+                story = member
+                continue
+            except IndexValidationError:
+                pass
+        if curated is None:
+            try:
+                curated_meta = validate_curated(member)
+                curated = member
+            except IndexValidationError:
+                continue
+    return story, story_meta, curated, curated_meta
+
+
+def install_curated(source: Path, index_dir: Path) -> Path:
+    """把联名库原子替换到索引目录。
+
+    Args:
+        source: 已校验的联名库文件。
+        index_dir: 索引目录。
+
+    Returns:
+        安装后的路径。
+    """
+    ensure_layout(index_dir)
+    validate_curated(source)
+    target = index_dir / CURATED_NAME
+    tmp = index_dir / f"{CURATED_NAME}.tmp"
+    shutil.copyfile(source, tmp)
+    os.replace(tmp, target)
+    return target
+
+
 def list_candidates(index_dir: Path) -> list[Path]:
     """列出索引目录下的候选库文件，按修改时间倒序。"""
     return sorted(
@@ -174,6 +280,47 @@ def decompress(path: Path, work_dir: Path) -> Path:
             raise
         return out
     raise IndexValidationError(f"不支持的压缩格式：{path.name}")
+
+
+def extract_members(path: Path, work_dir: Path) -> list[Path]:
+    """解压压缩包里的全部 sqlite 成员。
+
+    Args:
+        path: .zip / .gz / .sqlite3。
+        work_dir: 临时目录。
+
+    Returns:
+        解压出的文件列表；非 zip 时只返回一个。
+
+    Raises:
+        IndexValidationError: 没有 sqlite 成员或超出解压上限。
+    """
+    if path.suffix.lower() != ".zip":
+        return [decompress(path, work_dir)]
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path) as zf:
+        names = [n for n in zf.namelist() if n.endswith(".sqlite3")]
+        if not names:
+            raise IndexValidationError("压缩包里没有 .sqlite3 文件")
+        total = 0
+        out: list[Path] = []
+        for member in names:
+            info = zf.getinfo(member)
+            total += info.file_size
+            if total > MAX_UNPACKED:
+                raise IndexValidationError(
+                    f"解压后超过 {MAX_UNPACKED // (1024 * 1024)} MB 上限"
+                )
+            target = work_dir / Path(member).name
+            try:
+                with zf.open(member) as src, target.open("wb") as dst:
+                    _copy_limited(src, dst, MAX_UNPACKED)
+            except BaseException:
+                target.unlink(missing_ok=True)
+                raise
+            out.append(target)
+        return out
 
 
 def install(

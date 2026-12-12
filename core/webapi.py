@@ -17,6 +17,7 @@ from ..endfield_kb import (
     browse_facets,
     kind_counts,
 )
+from . import collabs as collab_store
 
 # 控制台「范围」筛选：界面选项 → 索引里的 kind
 SCOPE_KINDS: dict[str, tuple[str, ...]] = {
@@ -193,6 +194,52 @@ async def browse(plugin: Any):
             ],
         }
     )
+
+
+async def collabs(plugin: Any):
+    """联名资料库：筛选列表与概览。"""
+    if not collab_store.available(plugin):
+        return json_response(
+            {
+                "available": False,
+                "items": [],
+                "message": "联名库未安装，请把 curated.sqlite3 放到索引目录。",
+            }
+        )
+    limit = request.query.get("limit", 200, type=int) or 200
+    limit = max(1, min(limit, 500))
+    items = collab_store.list_instances(
+        plugin,
+        q=(request.query.get("q") or "").strip(),
+        server=(request.query.get("server") or "").strip(),
+        region=(request.query.get("region") or "").strip(),
+        form=(request.query.get("form") or "").strip(),
+        direction=(request.query.get("direction") or "").strip(),
+        status=(request.query.get("status") or "").strip(),
+        confidence=(request.query.get("confidence") or "").strip(),
+        limit=limit,
+    )
+    return json_response(
+        {
+            "available": True,
+            "meta": collab_store.meta(plugin),
+            "facets": collab_store.facets(plugin),
+            "forward": collab_store.forward_events(plugin),
+            "count": len(items),
+            "items": items,
+        }
+    )
+
+
+async def collab(plugin: Any):
+    """单条联名落地详情。"""
+    instance_id = (request.query.get("id") or "").strip()
+    if not instance_id:
+        return error_response("缺少 id", status_code=400)
+    item = collab_store.get_instance(plugin, instance_id)
+    if item is None:
+        return error_response("联名条目不存在", status_code=404)
+    return json_response({"available": True, "item": item})
 
 
 async def updates(plugin: Any):

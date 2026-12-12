@@ -10,7 +10,13 @@ from typing import Any
 
 from .. import index_fetch
 from ..endfield_kb import SCHEMA_VERSION
-from ..index_store import decompress, install, validate_db
+from ..index_store import (
+    IndexValidationError,
+    classify_members,
+    extract_members,
+    install,
+    install_curated,
+)
 from . import versioning
 
 
@@ -30,6 +36,16 @@ class Updater:
         """索引目录。"""
         return self.plugin.index_dir
 
+    def _curated_external(self) -> bool:
+        """配置里指定了 curated_path 时，联名库由用户自己管。"""
+        return bool(str(self.config.get("curated_path") or "").strip())
+
+    def _curated_missing(self) -> bool:
+        """远端带联名库、本地却没有时返回 True。"""
+        if self._curated_external():
+            return False
+        return not (self.index_dir / "curated.sqlite3").is_file()
+
     def manifest_urls(self) -> list[str]:
         """更新清单地址。"""
         return versioning.manifest_urls(self.config)
@@ -46,7 +62,7 @@ class Updater:
             release_hint: 清单里的版本标识，优先于库内 meta。
 
         Returns:
-            安装结果，含文件名、篇数、版本。
+            安装结果：文件名、篇数、版本，以及是否同时装了联名库。
 
         Raises:
             IndexValidationError: 文件损坏或版本不兼容。
@@ -55,9 +71,12 @@ class Updater:
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True, exist_ok=True)
         try:
-            suffix = path.suffix.lower()
-            db = decompress(path, work) if suffix in {".zip", ".gz"} else path
-            meta = validate_db(db, expected_schema=SCHEMA_VERSION)
+            members = extract_members(path, work)
+            story, meta, curated, curated_meta = classify_members(
+                members, SCHEMA_VERSION
+            )
+            if story is None or meta is None:
+                raise IndexValidationError("没有找到剧情索引（联名库现在随索引包一起下发）")
             hint = release_hint or str(
                 meta.get("index_version") or meta.get("release") or ""
             )
@@ -68,14 +87,21 @@ class Updater:
                 else "manual"
             )
             installed = install(
-                db, self.index_dir, label, SCHEMA_VERSION, move_source=True
+                story, self.index_dir, label, SCHEMA_VERSION, move_source=True
             )
+            curated_installed = False
+            if curated is not None and not self._curated_external():
+                install_curated(curated, self.index_dir)
+                curated_installed = True
             self.plugin._load_index()
             return {
                 "ok": True,
                 "file": installed.name,
                 "release": key or label,
                 "documents": meta.get("_documents") or meta.get("documents"),
+                "curated": curated_installed,
+                "curated_collabs": (curated_meta or {}).get("collabs"),
+                "curated_instances": (curated_meta or {}).get("_instances"),
             }
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -99,6 +125,7 @@ class Updater:
             manifest, self.plugin.meta, versioning.plugin_version()
         )
         remote_key = versioning.version_key(str(manifest.get("release_id") or ""))
+        remote_curated = manifest.get("curated") if manifest else None
         message = ""
         if not compat["ok"]:
             message = f"新索引暂不可用：{compat['reason']}"
@@ -113,8 +140,10 @@ class Updater:
                 "db_sequence": compat["remote_sequence"],
                 "compatible_since": compat["minimum_sequence"],
                 "min_plugin_version": compat["minimum_plugin"],
+                "curated": remote_curated,
             },
             "up_to_date": bool(current) and remote_key == current and compat["ok"],
+            "curated_missing": bool(compat["ok"]) and bool(remote_curated) and self._curated_missing(),
             "compatible": compat["ok"],
             "compatibility_reason": compat["reason"],
             "message": message,
@@ -137,7 +166,13 @@ class Updater:
                     "message": f"新索引不可用：{compat['reason']}",
                 }
             remote = versioning.version_key(str(manifest.get("release_id") or ""))
-            if remote and current and remote == current:
+            has_curated = bool(manifest.get("curated"))
+            if (
+                remote
+                and current
+                and remote == current
+                and not (has_curated and self._curated_missing())
+            ):
                 return {
                     "ok": True,
                     "up_to_date": True,
