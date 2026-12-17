@@ -4,16 +4,57 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>终末地联名</title>
-    <link rel="stylesheet" href="style.css" />
+    <script>
+      (function () {
+        try {
+          var current = document.documentElement.dataset.theme;
+          var param = new URLSearchParams(location.search).get("theme");
+          var saved = param;
+          if (!saved && (current === "dark" || current === "light")) {
+            saved = current;
+          }
+          if (!saved) {
+            saved = localStorage.getItem("efkb.theme") || "";
+          }
+          if (!saved) {
+            saved = matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          }
+          document.documentElement.dataset.theme = saved;
+        } catch (error) {
+          /* 忽略 */
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="style.css?v=20261217b" />
   </head>
   <body>
     <div class="shell">
       <header class="masthead">
-        <span class="masthead-brand">
-          <span class="masthead-mark" aria-hidden="true"></span>
-          ENDFIELD <b>/</b> EXTERNAL RELATIONS
+        <div class="brand-menu" data-open="false">
+          <button
+            class="brand-menu-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-haspopup="true"
+          >
+            <span class="masthead-mark" aria-hidden="true"></span>
+            ENDFIELD <b>/</b> EXTERNAL RELATIONS
+          </button>
+          <div class="brand-drawer" role="menu">
+            <p class="brand-drawer-head">切换视图</p>
+      <nav class="view-nav" aria-label="切换视图">
+        <a class="view-nav-link" data-view="kb-console" href="#">档案库<em>剧情原文 · 中枢档案 · 角色资料</em></a>
+        <a class="view-nav-link" data-view="yunwiki" href="#">YunWiki<em>玩法 · 图鉴 · 剧情 · 地区</em></a>
+        <a class="view-nav-link" data-view="collabs" href="#">联名<em>品牌联动与落地记录</em></a>
+      </nav>
+      <p class="brand-drawer-note" hidden>当前环境禁止跳转，请用左侧栏切换。</p>
+          </div>
+        </div>
+        <span class="masthead-tools">
+          <span class="masthead-meta">更新 <b id="built-at">—</b></span>
         </span>
-        <span class="masthead-meta">更新 <b id="built-at">—</b></span>
       </header>
 
       <section class="hero" aria-labelledby="hero-title">
@@ -79,6 +120,6 @@
       </footer>
     </div>
 
-    <script src="app.js?v=20261212b"></script>
+    <script src="app.js?v=20261217b"></script>
   </body>
 </html>

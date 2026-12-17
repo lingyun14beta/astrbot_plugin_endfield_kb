@@ -16,7 +16,9 @@ from ..endfield_kb import (
     browse_docs,
     browse_facets,
     kind_counts,
+    search_facets,
 )
+from . import yunwiki as yunwiki_store
 from . import collabs as collab_store
 
 # 控制台「范围」筛选：界面选项 → 索引里的 kind
@@ -84,6 +86,7 @@ async def search(plugin: Any):
         if keywords:
             used = keywords
     hits = await plugin.retriever.query(used, top_k=limit, kinds=kinds)
+    counts = search_facets(plugin.db_path, used, kinds)
     elapsed_ms = round((time.perf_counter() - started) * 1000)
 
     return json_response(
@@ -93,6 +96,9 @@ async def search(plugin: Any):
             "rewritten": used != query,
             "scope": scope,
             "elapsed_ms": elapsed_ms,
+            "facets": counts.get("facets") or {},
+            "kind_counts": counts.get("kinds") or {},
+            "total": counts.get("total", 0),
             "count": len(hits),
             "hits": [
                 {
@@ -223,7 +229,16 @@ async def collabs(plugin: Any):
         {
             "available": True,
             "meta": collab_store.meta(plugin),
-            "facets": collab_store.facets(plugin),
+            "facets": collab_store.facets(
+                plugin,
+                q=(request.query.get("q") or "").strip(),
+                server=(request.query.get("server") or "").strip(),
+                region=(request.query.get("region") or "").strip(),
+                form=(request.query.get("form") or "").strip(),
+                direction=(request.query.get("direction") or "").strip(),
+                status=(request.query.get("status") or "").strip(),
+                confidence=(request.query.get("confidence") or "").strip(),
+            ),
             "forward": collab_store.forward_events(plugin),
             "count": len(items),
             "items": items,
@@ -347,3 +362,50 @@ async def semantic_save(plugin: Any):
     plugin.config["semantic_group"] = group
     plugin.save_config()
     return json_response(_semantic_payload(plugin))
+
+
+async def yunwiki(plugin: Any):
+    """YunWiki 页面库：按分类列出，或按关键词检索。"""
+    if not yunwiki_store.available(plugin):
+        return json_response(
+            {
+                "available": False,
+                "items": [],
+                "message": "YunWiki 库未安装，请把 yunwiki.sqlite3 放到索引目录。",
+            }
+        )
+    query = (request.query.get("q") or "").strip()
+    category = (request.query.get("category") or "").strip()
+    limit = request.query.get("limit", 300, type=int) or 300
+    limit = max(1, min(limit, 1000))
+    started = time.perf_counter()
+    items = (
+        yunwiki_store.search(plugin, query, category, min(limit, 50))
+        if query
+        else yunwiki_store.pages(plugin, category, limit)
+    )
+    elapsed = round((time.perf_counter() - started) * 1000)
+    return json_response(
+        {
+            "available": True,
+            "query": query,
+            "category": category,
+            "elapsed_ms": elapsed,
+            "meta": yunwiki_store.meta(plugin),
+            "facets": yunwiki_store.facets(plugin, query),
+            "titles": yunwiki_store.title_map(plugin),
+            "count": len(items),
+            "items": items,
+        }
+    )
+
+
+async def yunwiki_page(plugin: Any):
+    """YunWiki 单页：块结构 + 纯文本。"""
+    slug = (request.query.get("slug") or "").strip()
+    if not slug:
+        return error_response("缺少 slug", status_code=400)
+    item = yunwiki_store.page(plugin, slug)
+    if item is None:
+        return error_response("页面不存在", status_code=404)
+    return json_response({"available": True, "item": item})

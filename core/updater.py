@@ -15,6 +15,7 @@ from ..index_store import (
     classify_members,
     extract_members,
     install,
+    install_yunwiki,
     install_curated,
 )
 from . import versioning
@@ -39,6 +40,16 @@ class Updater:
     def _curated_external(self) -> bool:
         """配置里指定了 curated_path 时，联名库由用户自己管。"""
         return bool(str(self.config.get("curated_path") or "").strip())
+
+    def _yunwiki_external(self) -> bool:
+        """配置里指定了 yunwiki_path 时，YunWiki 库由用户自己管。"""
+        return bool(str(self.config.get("yunwiki_path") or "").strip())
+
+    def _yunwiki_missing(self) -> bool:
+        """远端带 YunWiki 库、本地却没有时返回 True。"""
+        if self._yunwiki_external():
+            return False
+        return not (self.index_dir / "yunwiki.sqlite3").is_file()
 
     def _curated_missing(self) -> bool:
         """远端带联名库、本地却没有时返回 True。"""
@@ -72,9 +83,13 @@ class Updater:
         work.mkdir(parents=True, exist_ok=True)
         try:
             members = extract_members(path, work)
-            story, meta, curated, curated_meta = classify_members(
-                members, SCHEMA_VERSION
-            )
+            found = classify_members(members, SCHEMA_VERSION)
+            story = found["story"]
+            meta = found["story_meta"]
+            curated = found["curated"]
+            curated_meta = found["curated_meta"]
+            yunwiki = found["yunwiki"]
+            yunwiki_meta = found["yunwiki_meta"]
             if story is None or meta is None:
                 raise IndexValidationError("没有找到剧情索引（联名库现在随索引包一起下发）")
             hint = release_hint or str(
@@ -93,6 +108,10 @@ class Updater:
             if curated is not None and not self._curated_external():
                 install_curated(curated, self.index_dir)
                 curated_installed = True
+            yunwiki_installed = False
+            if yunwiki is not None and not self._yunwiki_external():
+                install_yunwiki(yunwiki, self.index_dir)
+                yunwiki_installed = True
             self.plugin._load_index()
             return {
                 "ok": True,
@@ -102,6 +121,8 @@ class Updater:
                 "curated": curated_installed,
                 "curated_collabs": (curated_meta or {}).get("collabs"),
                 "curated_instances": (curated_meta or {}).get("_instances"),
+                "yunwiki": yunwiki_installed,
+                "yunwiki_pages": (yunwiki_meta or {}).get("_pages"),
             }
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -126,6 +147,7 @@ class Updater:
         )
         remote_key = versioning.version_key(str(manifest.get("release_id") or ""))
         remote_curated = manifest.get("curated") if manifest else None
+        remote_yunwiki = manifest.get("yunwiki") if manifest else None
         message = ""
         if not compat["ok"]:
             message = f"新索引暂不可用：{compat['reason']}"
@@ -141,9 +163,11 @@ class Updater:
                 "compatible_since": compat["minimum_sequence"],
                 "min_plugin_version": compat["minimum_plugin"],
                 "curated": remote_curated,
+                "yunwiki": remote_yunwiki,
             },
             "up_to_date": bool(current) and remote_key == current and compat["ok"],
             "curated_missing": bool(compat["ok"]) and bool(remote_curated) and self._curated_missing(),
+            "yunwiki_missing": bool(compat["ok"]) and bool(remote_yunwiki) and self._yunwiki_missing(),
             "compatible": compat["ok"],
             "compatibility_reason": compat["reason"],
             "message": message,
@@ -167,11 +191,13 @@ class Updater:
                 }
             remote = versioning.version_key(str(manifest.get("release_id") or ""))
             has_curated = bool(manifest.get("curated"))
+            has_yunwiki = bool(manifest.get("yunwiki"))
             if (
                 remote
                 and current
                 and remote == current
                 and not (has_curated and self._curated_missing())
+                and not (has_yunwiki and self._yunwiki_missing())
             ):
                 return {
                     "ok": True,

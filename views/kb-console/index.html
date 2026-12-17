@@ -4,14 +4,32 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>终末地档案库</title>
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./style.css?v=20261217e" />
   </head>
   <body>
     <div class="app">
       <header class="cmd">
         <div class="cmd-brand">
-          <span class="cmd-mark" aria-hidden="true"></span>
-          <span class="cmd-word"><b>EF-KB</b><em>终末地档案库</em></span>
+          <div class="brand-menu" data-open="false">
+            <button
+              class="brand-menu-trigger"
+              type="button"
+              aria-expanded="false"
+              aria-haspopup="true"
+            >
+              <span class="cmd-mark" aria-hidden="true"></span>
+              <span class="cmd-word"><b>EF-KB</b><em>终末地档案库</em></span>
+            </button>
+            <div class="brand-drawer" role="menu">
+              <p class="brand-drawer-head">切换视图</p>
+      <nav class="view-nav" aria-label="切换视图">
+        <a class="view-nav-link" data-view="kb-console" href="#">档案库<em>剧情原文 · 中枢档案 · 角色资料</em></a>
+        <a class="view-nav-link" data-view="yunwiki" href="#">YunWiki<em>玩法 · 图鉴 · 剧情 · 地区</em></a>
+        <a class="view-nav-link" data-view="collabs" href="#">联名<em>品牌联动与落地记录</em></a>
+      </nav>
+      <p class="brand-drawer-note" hidden>当前环境禁止跳转，请用左侧栏切换。</p>
+            </div>
+          </div>
         </div>
 
         <form class="cmd-search" id="search-form" role="search">
@@ -146,8 +164,8 @@
       <footer class="statusline">
         <p class="status-index" id="status-index">读取索引…</p>
         <p class="status-hint">
-          <kbd>/</kbd> 检索 · <kbd>↑</kbd><kbd>↓</kbd> 选择 · <kbd>Enter</kbd> 打开 ·
-          <kbd>Ctrl</kbd>+<kbd>K</kbd> 命令
+          <kbd>/</kbd> 检索 · <kbd>↑</kbd><kbd>↓</kbd> 选择 ·
+          <kbd>+</kbd><kbd>−</kbd> 字号 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 命令
         </p>
       </footer>
     </div>
@@ -157,7 +175,6 @@
       id="maintain-dialog"
       aria-labelledby="maintain-title"
       tabindex="-1"
-      autofocus
     >
       <form method="dialog" class="sheet-inner" id="maintain-form">
         <header class="sheet-head">
@@ -286,6 +303,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=20261217e"></script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 """终末地中文知识库插件。
 
-把本地 FTS5 索引（官方剧情原文 + 档案 + 整理 Wiki）注册为一个 LLM 工具，
+把本地 FTS5 剧情索引、YunWiki 页面库和联名资料库注册为独立的 LLM 工具，
 模型在需要时主动调用；检索编排、更新、推送、语义这些细节放在 core/ 下。
 """
 
@@ -24,7 +24,9 @@ from astrbot.core.agent.tool import FunctionTool, ToolExecResult
 from astrbot.core.astr_agent_context import AstrAgentContext
 
 from . import semantic
+from .core import collabs as collab_store
 from .core import versioning, webapi
+from .core import yunwiki as yunwiki_store
 from .core.pusher import Pusher
 from .core.retrieval import Retriever
 from .core.t2i import CardRenderer
@@ -88,6 +90,83 @@ class EndfieldSearchTool(FunctionTool[AstrAgentContext]):
         top_k: int = 5,
     ) -> ToolExecResult:
         return await self.plugin.search_text(query, top_k)
+
+
+@dataclass
+class EndfieldYunWikiSearchTool(FunctionTool[AstrAgentContext]):
+    """给模型调用的 YunWiki 页面检索工具。"""
+
+    plugin: Any = None
+    name: str = "endfield_yunwiki_search"
+    description: str = (
+        "检索《明日方舟：终末地》的 YunWiki 页面库，覆盖剧情、任务、副本、图鉴、"
+        "地区、玩法、系统、活动八类独立整理页面。只查 YunWiki，不查剧情索引，"
+        "也不做语义检索；query 可以是关键词或问题描述。"
+    )
+    parameters: dict = field(
+        default_factory=lambda: {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "检索词或问题关键词",
+                },
+                "top_k": {
+                    "type": "integer",
+                    "description": "返回页数，默认 5，最大 10。",
+                    "default": 5,
+                },
+            },
+            "required": ["query"],
+        }
+    )
+
+    async def call(
+        self,
+        context: ContextWrapper[AstrAgentContext],
+        query: str,
+        top_k: int = 5,
+    ) -> ToolExecResult:
+        return await self.plugin.search_yunwiki_text(query, top_k)
+
+
+@dataclass
+class EndfieldCollabSearchTool(FunctionTool[AstrAgentContext]):
+    """给模型调用的联名资料库检索工具。"""
+
+    plugin: Any = None
+    name: str = "endfield_collab_search"
+    description: str = (
+        "检索《明日方舟：终末地》的联名资料库，覆盖各服务器与地区的品牌联动"
+        "落地记录（合作方、时间、形式、状态、奖励、备注、来源）以及前瞻条目。"
+        "只查联名库，不查剧情索引，也不查 YunWiki，不做语义检索。"
+        "query 直接给品牌名、活动名、地区或形式等关键词，不要传整句问题。"
+    )
+    parameters: dict = field(
+        default_factory=lambda: {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "品牌名、活动名、地区或形式等关键词",
+                },
+                "top_k": {
+                    "type": "integer",
+                    "description": "返回条数，默认 5，最大 10。",
+                    "default": 5,
+                },
+            },
+            "required": ["query"],
+        }
+    )
+
+    async def call(
+        self,
+        context: ContextWrapper[AstrAgentContext],
+        query: str,
+        top_k: int = 5,
+    ) -> ToolExecResult:
+        return await self.plugin.search_collab_text(query, top_k)
 
 
 class EndfieldKBPlugin(Star):
@@ -174,6 +253,18 @@ class EndfieldKBPlugin(Star):
             ["GET"],
             "联名资料详情",
         )
+        context.register_web_api(
+            f"/{PLUGIN_NAME}/yunwiki",
+            self.page_yunwiki,
+            ["GET"],
+            "YunWiki 页面列表与检索",
+        )
+        context.register_web_api(
+            f"/{PLUGIN_NAME}/yunwiki_page",
+            self.page_yunwiki_page,
+            ["GET"],
+            "YunWiki 单页内容",
+        )
 
     # ---------------------------------------------------------------- 初始化
 
@@ -251,9 +342,20 @@ class EndfieldKBPlugin(Star):
         """插件激活时注册 LLM 工具并启动版本检查。"""
         if not self.db_path:
             logger.warning("[终末地KB] 索引缺失，工具已注册但会返回提示信息")
-        self.context.add_llm_tools(EndfieldSearchTool(plugin=self))
+        if not yunwiki_store.available(self):
+            logger.warning("[终末地KB] YunWiki 库缺失，工具已注册但会返回提示信息")
+        if not collab_store.available(self):
+            logger.warning("[终末地KB] 联名库缺失，工具已注册但会返回提示信息")
+        self.context.add_llm_tools(
+            EndfieldSearchTool(plugin=self),
+            EndfieldYunWikiSearchTool(plugin=self),
+            EndfieldCollabSearchTool(plugin=self),
+        )
         self.pusher.start()
-        logger.info("[终末地KB] 已注册工具 endfield_kb_search")
+        logger.info(
+            "[终末地KB] 已注册工具 endfield_kb_search、endfield_yunwiki_search、"
+            "endfield_collab_search"
+        )
 
     async def terminate(self) -> None:
         """插件卸载/重载时停掉后台任务。"""
@@ -295,6 +397,66 @@ class EndfieldKBPlugin(Star):
             return f"没有检索到与「{query}」相关的内容。可以换更具体的专名或原文片段再试。"
         return self.retriever.format_for_llm(hits, query)
 
+    async def search_yunwiki_text(
+        self, query: str, top_k: int | None = None
+    ) -> str:
+        """在 YunWiki 页面库中检索并返回给模型阅读的文本。
+
+        Args:
+            query: 检索词或问题。
+            top_k: 返回页数，缺省读配置。
+
+        Returns:
+            带页面标题、分类与正文片段的文本。
+        """
+        query = (query or "").strip()
+        if not query:
+            return "查询为空。"
+        if not yunwiki_store.available(self):
+            return (
+                "YunWiki 页面库尚未就绪。\n"
+                f"请把 yunwiki.sqlite3 放进 {self.index_dir}，或配置 yunwiki_path。"
+            )
+        limit = int(top_k or self.config.get("top_k", 5))
+        limit = max(1, min(limit, 10))
+        hits = yunwiki_store.search(self, query, "", limit)
+        if not hits:
+            return f"没有在 YunWiki 中检索到与「{query}」相关的内容。可以换更具体的专名或关键词再试。"
+        try:
+            max_chars = int(self.config.get("max_chars", 1800) or 1800)
+        except (TypeError, ValueError):
+            max_chars = 1800
+        return yunwiki_store.format_for_llm(self, hits, query, max_chars)
+
+    async def search_collab_text(self, query: str, top_k: int | None = None) -> str:
+        """在联名资料库中检索并返回给模型阅读的文本。
+
+        Args:
+            query: 品牌名、活动名、地区或形式等关键词。
+            top_k: 返回条数，缺省读配置。
+
+        Returns:
+            带类型、时间、地区与来源的文本。
+        """
+        query = (query or "").strip()
+        if not query:
+            return "查询为空。"
+        if not collab_store.available(self):
+            return (
+                "联名库尚未就绪。\n"
+                f"请把 curated.sqlite3 放进 {self.index_dir}，或配置 curated_path。"
+            )
+        limit = int(top_k or self.config.get("top_k", 5))
+        limit = max(1, min(limit, 10))
+        hits = collab_store.search(self, query, limit)
+        if not hits:
+            return f"没有在联名库中检索到与「{query}」相关的内容。可以换品牌名、活动名、地区或形式再试。"
+        try:
+            max_chars = int(self.config.get("max_chars", 1800) or 1800)
+        except (TypeError, ValueError):
+            max_chars = 1800
+        return collab_store.format_for_llm(hits, query, max_chars)
+
     # ---------------------------------------------------------------- 页面接口
 
     async def page_stats(self):
@@ -329,6 +491,12 @@ class EndfieldKBPlugin(Star):
 
     async def page_collab(self):
         return await webapi.collab(self)
+
+    async def page_yunwiki(self):
+        return await webapi.yunwiki(self)
+
+    async def page_yunwiki_page(self):
+        return await webapi.yunwiki_page(self)
 
     # ---------------------------------------------------------------- 指令
 

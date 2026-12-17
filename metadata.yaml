@@ -4,7 +4,7 @@ short_desc: 本地检索《明日方舟：终末地》的剧情、档案与设�
 desc: >-
   把《明日方舟：终末地》的剧情原文、档案与设定编译成本地索引，供模型按需检索。
   默认无需嵌入模型与外部服务，贴整句原文也能命中；可选接入 embedding 做语义检索，或接入 T2I 出图。
-version: v1.4.33
+version: v1.5.0
 author: lingyun
 repo: "https://github.com/lingyun14beta/astrbot_plugin_endfield_kb"
 
@@ -12,6 +12,9 @@ views:
   - name: kb-console
     title: 终末地档案库
     description: 检索终末地本地知识库，查看命中原文与来源。
+  - name: yunwiki
+    title: 终末地 YunWiki
+    description: 玩法、任务与系统页面，按 wiki 结构渲染。
   - name: collabs
     title: 终末地联名
     description: 查看各服务器、各地区的联名、线下、商品与平台活动。

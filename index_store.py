@@ -23,7 +23,9 @@ from pathlib import Path
 INDEX_GLOB = "endfield_kb*.sqlite3"
 CURRENT_NAME = "current.json"
 CURATED_NAME = "curated.sqlite3"
+YUNWIKI_NAME = "yunwiki.sqlite3"
 CURATED_SCHEMA = 2
+YUNWIKI_SCHEMA = 1
 CURATED_MIN_BYTES = 64 * 1024
 MAX_UNPACKED = 512 * 1024 * 1024
 
@@ -171,35 +173,49 @@ def validate_curated(path: Path, expected_schema: int = CURATED_SCHEMA) -> dict[
 
 def classify_members(
     members: list[Path], expected_schema: int | None = None
-) -> tuple[Path | None, dict[str, str] | None, Path | None, dict[str, str] | None]:
-    """把解压出来的 sqlite 分成剧情索引与联名库。
+) -> dict[str, object]:
+    """把解压出来的 sqlite 分成剧情索引、联名库与 YunWiki 库。
 
     Args:
         members: 解压得到的文件列表。
         expected_schema: 剧情索引的期望 schema。
 
     Returns:
-        (索引路径, 索引 meta, 联名库路径, 联名库 meta)；缺失的一项为 None。
+        dict，键为 story / story_meta / curated / curated_meta / yunwiki /
+        yunwiki_meta；缺失的一项为 None。
     """
-    story: Path | None = None
-    story_meta: dict[str, str] | None = None
-    curated: Path | None = None
-    curated_meta: dict[str, str] | None = None
+    found: dict[str, object] = {
+        "story": None,
+        "story_meta": None,
+        "curated": None,
+        "curated_meta": None,
+        "yunwiki": None,
+        "yunwiki_meta": None,
+    }
     for member in members:
-        if story is None:
+        if found["story"] is None:
             try:
-                story_meta = validate_db(member, expected_schema=expected_schema)
-                story = member
+                found["story_meta"] = validate_db(
+                    member, expected_schema=expected_schema
+                )
+                found["story"] = member
                 continue
             except IndexValidationError:
                 pass
-        if curated is None:
+        if found["curated"] is None:
             try:
-                curated_meta = validate_curated(member)
-                curated = member
+                found["curated_meta"] = validate_curated(member)
+                found["curated"] = member
+                continue
+            except IndexValidationError:
+                pass
+        if found["yunwiki"] is None:
+            try:
+                found["yunwiki_meta"] = validate_yunwiki(member)
+                found["yunwiki"] = member
             except IndexValidationError:
                 continue
-    return story, story_meta, curated, curated_meta
+    return found
 
 
 def install_curated(source: Path, index_dir: Path) -> Path:
@@ -216,6 +232,68 @@ def install_curated(source: Path, index_dir: Path) -> Path:
     validate_curated(source)
     target = index_dir / CURATED_NAME
     tmp = index_dir / f"{CURATED_NAME}.tmp"
+    shutil.copyfile(source, tmp)
+    os.replace(tmp, target)
+    return target
+
+
+def validate_yunwiki(path: Path, expected_schema: int = YUNWIKI_SCHEMA) -> dict[str, str]:
+    """校验 YunWiki 页面库是否可用。
+
+    Args:
+        path: yunwiki.sqlite3 路径。
+        expected_schema: 期望的 schema 版本。
+
+    Returns:
+        meta 表的键值字典，额外带 ``_pages``（页面数）。
+
+    Raises:
+        IndexValidationError: 文件缺失、损坏或不是 YunWiki 库。
+    """
+    if not path.is_file():
+        raise IndexValidationError(f"YunWiki 库不存在：{path}")
+    if path.stat().st_size < CURATED_MIN_BYTES:
+        raise IndexValidationError("YunWiki 库文件过小，可能下载不完整")
+
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    except sqlite3.Error as exc:
+        raise IndexValidationError(f"无法打开 YunWiki 库：{exc}") from exc
+
+    try:
+        check = con.execute("PRAGMA quick_check").fetchone()
+        if not check or check[0] != "ok":
+            raise IndexValidationError("YunWiki 库完整性检查未通过")
+        tables = {
+            row[0]
+            for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        if "pages" not in tables:
+            raise IndexValidationError("不是 YunWiki 库：缺少 pages")
+        meta = dict(con.execute("SELECT k, v FROM meta"))
+        pages = con.execute("SELECT count(*) FROM pages").fetchone()[0]
+    except sqlite3.Error as exc:
+        raise IndexValidationError(f"YunWiki 库结构异常：{exc}") from exc
+    finally:
+        con.close()
+
+    schema = meta.get("schema_version")
+    if schema is not None and int(schema) != expected_schema:
+        raise IndexValidationError(
+            f"YunWiki 库 schema 不匹配：文件 {schema}，插件 {expected_schema}"
+        )
+    meta["_pages"] = str(pages)
+    return meta
+
+
+def install_yunwiki(source: Path, index_dir: Path) -> Path:
+    """把 YunWiki 库原子替换到索引目录。"""
+    ensure_layout(index_dir)
+    validate_yunwiki(source)
+    target = index_dir / YUNWIKI_NAME
+    tmp = index_dir / f"{YUNWIKI_NAME}.tmp"
     shutil.copyfile(source, tmp)
     os.replace(tmp, target)
     return target

@@ -270,15 +270,21 @@ function railGroup(label, key, entries, options = {}) {
 
 function renderRail() {
   const facets = state.facets || {};
-  const statusCounts = new Map();
-  state.all.forEach((item) => {
-    const status = item.status || "unknown";
-    statusCounts.set(status, (statusCounts.get(status) || 0) + 1);
-  });
   const statusOrder = ["live", "upcoming", "announced", "ended", "unknown"];
-  const statusEntries = statusOrder
-    .filter((status) => statusCounts.get(status))
-    .map((status) => ({ name: status, count: statusCounts.get(status) }));
+  let statusEntries = (facets.statuses || []).map((item) => ({
+    name: item.name,
+    count: item.count,
+  }));
+  if (!statusEntries.length) {
+    const statusCounts = new Map();
+    state.all.forEach((item) => {
+      const status = item.status || "unknown";
+      statusCounts.set(status, (statusCounts.get(status) || 0) + 1);
+    });
+    statusEntries = statusOrder
+      .filter((status) => statusCounts.get(status))
+      .map((status) => ({ name: status, count: statusCounts.get(status) }));
+  }
 
   const groups = [
     railGroup("状态 / STATUS", "status", statusEntries, { labels: STATUS_LABELS }),
@@ -711,7 +717,182 @@ document.addEventListener("click", (event) => {
 
 /* ------------------------------------------------------------ 启动 */
 
+const THEME_KEY = "efkb.theme";
+
+/* ------------------------------------------------------------ 视图切换 */
+
+const VIEW_TARGETS = ["kb-console", "yunwiki", "collabs"];
+
+function parentPathname() {
+  try {
+    return String(window.parent.location.pathname || "");
+  } catch (error) {
+    return "";
+  }
+}
+
+function viewHref(view) {
+  const plugin = "astrbot_plugin_endfield_kb";
+  var origin = "";
+  try {
+    if (window.location.origin && window.location.origin !== "null") {
+      origin = window.location.origin;
+    }
+  } catch (error) {
+    origin = "";
+  }
+  try {
+    const path = String(window.parent.location.pathname || "");
+    const hash = String(window.parent.location.hash || "");
+    const route = hash || path;
+    const match = route.match(/plugin-(?:view|page)\/([^/]+)\/([^/?#]+)/);
+    if (match) {
+      return `${origin}/#/plugin-view/${match[1]}/${view}`;
+    }
+  } catch (error) {
+    /* 跨域读不到父页面时用默认路由 */
+  }
+  return `${origin}/#/plugin-view/${plugin}/${view}`;
+}
+
+function noteJumpBlocked() {
+  const note = document.querySelector(".brand-drawer-note");
+  if (!note) return;
+  note.hidden = false;
+}
+
+function openView(view) {
+  const url = viewHref(view);
+  try {
+    window.parent.location.href = url;
+    return;
+  } catch (error) {
+    /* 再试顶层窗口 */
+  }
+  try {
+    window.top.location.href = url;
+    return;
+  } catch (error) {
+    /* 最后用 open */
+  }
+  const opened = window.open(url, "_top");
+  if (!opened) noteJumpBlocked();
+}
+
+function setupViewNav() {
+  const nav = document.querySelector(".view-nav");
+  if (!nav) return;
+  const path = parentPathname();
+  nav.hidden = false;
+  nav.querySelectorAll("a[data-view]").forEach((link) => {
+    const view = link.dataset.view;
+    if (!VIEW_TARGETS.includes(view)) return;
+    link.href = viewHref(view);
+    if (path.endsWith(`/${view}`)) link.setAttribute("aria-current", "page");
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      openView(view);
+    });
+  });
+}
+
+function setupBrandMenu() {
+  const menu = document.querySelector(".brand-menu");
+  if (!menu) return;
+  const trigger = menu.querySelector(".brand-menu-trigger");
+  const drawer = menu.querySelector(".brand-drawer");
+  if (!trigger || !drawer) return;
+
+  // 抽屉移到 body，避免被头部的层叠上下文或 overflow 影响
+  drawer.classList.add("brand-drawer--floating");
+  document.body.appendChild(drawer);
+
+  let closeTimer = 0;
+
+  const place = () => {
+    const rect = trigger.getBoundingClientRect();
+    drawer.style.insetInlineStart = `${Math.max(8, Math.round(rect.left))}px`;
+    drawer.style.insetBlockStart = `${Math.round(rect.bottom + 10)}px`;
+  };
+
+  const open = () => {
+    window.clearTimeout(closeTimer);
+    place();
+    drawer.dataset.open = "true";
+    menu.dataset.open = "true";
+    trigger.setAttribute("aria-expanded", "true");
+  };
+
+  const close = () => {
+    window.clearTimeout(closeTimer);
+    drawer.dataset.open = "false";
+    menu.dataset.open = "false";
+    trigger.setAttribute("aria-expanded", "false");
+  };
+
+  const scheduleClose = () => {
+    window.clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(close, 200);
+  };
+
+  menu.addEventListener("mouseenter", open);
+  menu.addEventListener("mouseleave", scheduleClose);
+  drawer.addEventListener("mouseenter", () => window.clearTimeout(closeTimer));
+  drawer.addEventListener("mouseleave", scheduleClose);
+  menu.addEventListener("focusin", open);
+  menu.addEventListener("focusout", scheduleClose);
+
+  trigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (drawer.dataset.open === "true") close();
+    else open();
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!menu.contains(event.target) && !drawer.contains(event.target)) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
+  });
+  drawer.addEventListener("click", () => close());
+  window.addEventListener("resize", () => {
+    if (drawer.dataset.open === "true") place();
+  });
+}
+
+
+
+function applyTheme(mode) {
+  document.documentElement.dataset.theme = mode === "dark" ? "dark" : "light";
+}
+
+function initTheme() {
+  let saved = "";
+  try {
+    saved = window.localStorage.getItem(THEME_KEY) || "";
+  } catch (error) {
+    saved = "";
+  }
+  const current = document.documentElement.dataset.theme;
+  if (current === "dark" || current === "light") {
+    applyTheme(current);
+    return;
+  }
+  if (saved === "dark" || saved === "light") {
+    applyTheme(saved);
+    return;
+  }
+  applyTheme(
+    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  );
+}
+
 function start(attempt = 0) {
+  if (attempt === 0) {
+    initTheme();
+    setupViewNav();
+  setupBrandMenu();
+  }
   if (pluginBridge()) {
     load();
     return;

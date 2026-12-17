@@ -751,6 +751,87 @@ def browse_docs(
     return hits, int(total)
 
 
+def search_facets(
+    db_path: Path, query: str, kinds: tuple[str, ...] | None = None
+) -> dict[str, Any]:
+    """统计一次检索命中的分面计数，供界面在搜索后刷新左栏。
+
+    Args:
+        db_path: 索引文件路径。
+        query: 检索词。
+        kinds: 限定的 kind 列表；None 表示全库。
+
+    Returns:
+        ``{"total": 命中数, "kinds": {kind: 数量}, "facets": 分面字典}``；
+        查询为空或失败时返回空字典。
+    """
+    if not db_path or not Path(db_path).is_file():
+        return {}
+    expression = to_fts_query(query)
+    if not expression:
+        return {}
+    columns = docs_columns(db_path)
+    clauses = ["fts MATCH ?"]
+    params: list[Any] = [expression]
+    if kinds:
+        clauses.append("d.kind IN (" + ",".join("?" * len(kinds)) + ")")
+        params.extend(kinds)
+    where = " AND ".join(clauses)
+
+    facets: dict[str, Any] = {
+        "capabilities": {
+            "content_type": "content_type" in columns,
+            "doc_kind": "doc_kind" in columns,
+            "character": "character_name" in columns,
+            "activity": "activity_name" in columns,
+        },
+        "content_types": [],
+        "doc_kinds": [],
+        "characters": [],
+        "activities": [],
+        "collections": [],
+    }
+    con = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+    try:
+        total = con.execute(
+            f"SELECT count(*) FROM fts JOIN docs d ON d.id = fts.rowid WHERE {where}",
+            params,
+        ).fetchone()[0]
+        kind_rows = con.execute(
+            "SELECT d.kind, count(*) FROM fts JOIN docs d ON d.id = fts.rowid"
+            f" WHERE {where} GROUP BY d.kind",
+            params,
+        ).fetchall()
+        for key, column in (
+            ("content_types", "content_type"),
+            ("doc_kinds", "doc_kind"),
+            ("characters", "character_name"),
+            ("activities", "activity_name"),
+            ("collections", "coll"),
+        ):
+            if column not in columns:
+                continue
+            try:
+                rows = con.execute(
+                    f"SELECT d.{column}, count(*) FROM fts JOIN docs d ON d.id = fts.rowid"
+                    f" WHERE {where} AND d.{column} <> ''"
+                    f" GROUP BY d.{column} ORDER BY count(*) DESC, d.{column}",
+                    params,
+                ).fetchall()
+            except sqlite3.Error:
+                continue
+            facets[key] = [{"name": str(row[0]), "count": int(row[1])} for row in rows]
+    except sqlite3.Error:
+        return {}
+    finally:
+        con.close()
+    return {
+        "total": int(total),
+        "kinds": {str(row[0]): int(row[1]) for row in kind_rows if row[0]},
+        "facets": facets,
+    }
+
+
 def browse_facets(
     db_path: Path, kinds: tuple[str, ...] | None = None
 ) -> dict[str, Any]:

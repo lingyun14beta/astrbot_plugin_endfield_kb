@@ -7,7 +7,8 @@
 
 - 17,056 篇 / 381 万字，覆盖剧情原文、中枢档案、角色档案与语音、PRTS 整理资料
 - 原文带说话人，整理资料的出处单独存为元数据
-- 附带独立的联名资料库（35 个联名 / 40 条落地），与检索索引分开
+- 附带独立的联名资料库（52 个联名 / 68 条落地，另有前瞻条目），与检索索引分开
+- 附带独立的 YunWiki 页面库（531 页 / 66.8 万字），与检索索引分开
 - 提供 LLM 工具、WebUI 控制台和 `zmd` 指令三种入口
 
 ## 特性
@@ -17,6 +18,7 @@
 | 检索 | jieba 分词 + SQLite FTS5，BM25 排序；长原句、错字、OCR 噪声都能命中 |
 | 检索单元 | 整篇文档（平均 200 余字，天然是一个场景），命中即可读全文 |
 | 联名资料 | 独立的 `curated.sqlite3`：联名、落地、服务器/地区、形式、可信度、公告链接 |
+| YunWiki 页面 | 独立的 `yunwiki.sqlite3`：剧情、任务、副本、图鉴、地区、玩法、系统、活动八类页面，按 wiki 结构渲染 |
 | 说话人 | 对话行入库时拼上 `speaker_raw`，旁白与黑屏文本没有说话人 |
 | 出处 | `（dlg_e12m2_2）` 这类引用从正文剥离，按序存进 `refs`，详情面板可展开 |
 | 索引管理 | 多版本共存、`current.json` 指针、完整性校验、原子替换 |
@@ -33,12 +35,12 @@
 
 | 阶段 | 占用 |
 |---|---|
-| 索引 zip（下载） | 14.0 MiB（含联名库） |
-| 单版本索引（解压后） | 35.5 MB |
-| 更新峰值（旧库 + 新库 + zip） | 约 85 MB |
-| 保留两版（默认） | 71 MB |
+| 索引 zip（下载） | 15.3 MiB（含联名库与 YunWiki） |
+| 单版本索引（解压后） | 44.4 MB（三个库） |
+| 更新峰值（旧库 + 新库 + zip） | 约 104 MB |
+| 保留两版（默认） | 89 MB |
 
-**建议预留 150 MB**：解压、校验、原子替换都需要临时空间，40 MB 只够放一份解压后的库。
+**建议预留 150 MB**：解压、校验、原子替换都需要临时空间，44 MB 只够放一份解压后的库。
 
 ## 准备索引
 
@@ -48,7 +50,7 @@
 
 ### A. 页面按钮（推荐）
 
-打开「终末地档案库」，进 **维护** 点 **下载索引**（约 14 MiB）。压缩包里同时有剧情索引和联名库，下载、校验、解压、替换全自动，完成后底部状态线与「维护」里的数字立即刷新。
+打开「终末地档案库」，进 **维护** 点 **下载索引**（约 15 MiB）。压缩包里同时有剧情索引、联名库和 YunWiki，下载、校验、解压、替换全自动，完成后底部状态线与「维护」里的数字立即刷新。
 
 ### B. 手动导入
 
@@ -87,7 +89,7 @@ python build_index.py --corpus <目录>     # 指定语料目录
 python build_index.py --out <文件>        # 只构建，用于打包发布
 
 # 写入本仓库自己的索引修订号（推荐），插件据此判断更新
-python build_index.py --index-version 1.7.2-r3
+python build_index.py --index-version 1.7.2-r5
 ```
 
 约 40–80 秒，产出 40 MB 左右的 SQLite 文件。
@@ -97,7 +99,9 @@ python build_index.py --index-version 1.7.2-r3
 ```
 data/plugin_data/astrbot_plugin_endfield_kb/index/
 ├─ current.json                          # 指针：当前文件与版本
-├─ endfield_kb-endfield-1.7.2-r3.sqlite3 # 当前索引
+├─ endfield_kb-endfield-1.7.2-r5.sqlite3 # 当前索引
+├─ curated.sqlite3                       # 联名库
+├─ yunwiki.sqlite3                       # YunWiki 页面库
 └─ endfield_kb-*.sqlite3.zip             # 待导入的压缩包（可选）
 ```
 
@@ -109,8 +113,10 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 
 | 例子 | 含义 |
 |---|---|
-| `1.7.2-r3` | **当前索引**：清理噪声、标题去重、引用解析、空集合回填；`doc_kind` 继续保留 |
-| `1.7.2-r2` | 上一版：增加 `doc_kind`，区分图鉴、短文、邮件、任务、提示、语音与互动 |
+| `1.7.2-r5` | **当前索引**：一个压缩包装三个库，新增 YunWiki 页面库 |
+| `1.7.2-r4` | 上一版：两个库，包内增加联名库 |
+| `1.7.2-r3` | 历史版本：清理噪声、标题去重、引用解析、空集合回填；`doc_kind` 保留 |
+| `1.7.2-r2` | 历史版本：增加 `doc_kind`，区分图鉴、短文、邮件、任务、提示、语音与互动 |
 | `1.7.2-r1` | 历史版本：语料升到 1.7.2，新增武陵城、应龙关、景玉谷等区域 |
 | `1.6.3-r3` | 历史版本：1.6.3 语料，增加内容形式 / 角色 / 活动元数据 |
 | `1.6.3-r2` | 历史修订：清理游戏模板占位符，重新发布 |
@@ -128,11 +134,11 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 | `compatible_since` | 允许升级的最旧数据库序号 |
 | `min_plugin_version` | 允许升级的最低插件版本 |
 
-插件按「含当前共 3 个数据库」判断：
+插件按数据库序号保留最近三个（含当前）：
 
 ```
+R5 → 支持 R3 / R4 / R5
 R6 → 支持 R4 / R5 / R6
-R7 → 支持 R5 / R6 / R7
 ```
 
 本地数据库低于 `compatible_since`，或插件低于 `min_plugin_version` 时，`/zmd更新` 会拒绝下载并保留旧索引，提示重新安装最新数据库。
@@ -142,6 +148,10 @@ R7 → 支持 R5 / R6 / R7
 ### LLM 工具
 
 `endfield_kb_search(query, top_k)`，由模型自行判断何时调用。返回带 `[原文]` / `[整理]` 标注的片段，整理类条目附「出处：…」。
+
+`endfield_yunwiki_search(query, top_k)`：只查 YunWiki 页面库（剧情、任务、副本、图鉴、地区、玩法、系统、活动），不查剧情索引，也不参与向量嵌入。
+
+`endfield_collab_search(query, top_k)`：只查联名资料库（`curated.sqlite3`），包含品牌联动落地记录与前瞻条目；不查剧情索引和 YunWiki，也不参与向量嵌入。
 
 ### 指令
 
@@ -202,7 +212,9 @@ R7 → 支持 R5 / R6 / R7
 
 插件详情页的「终末地联名」是独立页面，数据来自索引目录里的 `curated.sqlite3`，和剧情索引互不影响。
 
-联名库随索引包一起下发：`endfield_kb-latest.sqlite3.zip` 里有两个库（`endfield_kb.sqlite3` + `z_curated.sqlite3`），更新索引时会一起安装到 `index_dir/curated.sqlite3`。也可以在配置里用 `curated_path` 指向别的绝对路径，此时插件不接管这个文件。
+联名库不进剧情索引，也不参与向量嵌入；由独立的 `endfield_collab_search` 工具检索。该工具同时覆盖联名落地记录和页面底部的 FORWARD 前瞻条目。
+
+联名库随索引包一起下发：`endfield_kb-latest.sqlite3.zip` 里有三个库（`endfield_kb.sqlite3`、`z_curated.sqlite3`、`z_yunwiki.sqlite3`），更新索引时会一起安装到 `index_dir/`。也可以在配置里用 `curated_path` 指向别的绝对路径，此时插件不接管这个文件。
 
 版式是档案式的：顶部一块大标题和四项统计（联名品牌 / 落地条目 / 覆盖地区 / 进行中），左侧常驻索引栏，右侧按年份、月份倒序排。
 
@@ -232,6 +244,22 @@ python tools/recompute_status.py     # 按日期重算进行中 / 已结束
 
 数据库带 `schema_version`。旧库缺少 `announcement_url`、`rewards` 或 `forward_events` 时，页面退化为不显示这些字段，不会报错。
 
+## YunWiki 页面
+
+插件详情页的「终末地 YunWiki」是独立页面，数据来自索引目录里的 `yunwiki.sqlite3`。它和剧情索引分开：**不进剧情库，也不参与向量嵌入**，`endfield_kb_search` 与语义召回都碰不到这些页面；YunWiki 由独立的 `endfield_yunwiki_search` 工具检索。
+
+- 分类：剧情、任务、副本、图鉴、地区、玩法、系统、活动，左栏带页数
+- 正文按 wiki 结构渲染：标题、段落、列表、表格、信息框；表格是真表格，数字列收窄，长表表头吸顶
+- 检索走同一套 FTS5（jieba 分词），窄屏时正文整屏浮层
+
+库在 `endfield-kb-data` 仓库构建：
+
+```bash
+python tools/build_yunwiki.py --src E:/1/yunwikitemp/wiki_gen/out --out dist/yunwiki.sqlite3
+```
+
+转换在构建期完成：wikitext 被解析成「标题 / 段落 / 列表 / 表格 / 信息框」五种块存进 `pages.blocks`，同时生成一份扁平文本 `pages.text` 供检索；浏览器只渲染块，不解析 wikitext。
+
 ## 配置
 
 | 项 | 默认 | 说明 |
@@ -252,7 +280,7 @@ python tools/recompute_status.py     # 按日期重算进行中 / 已结束
 
 版本推送单独成组，配置页里显示为「版本推送」卡片，排在最后。
 
-「维护」里的「关键词改写」是硬开关：**勾上就一定调用模型改写，不勾就一次模型都不调用**（不再按查询长短自动跳过）。LLM 工具调用（`endfield_kb_search`）不做改写，模型传什么就查什么。
+「维护」里的「关键词改写」是硬开关：**勾上就一定调用模型改写，不勾就一次模型都不调用**（不再按查询长短自动跳过）。LLM 工具调用（`endfield_kb_search` / `endfield_yunwiki_search` / `endfield_collab_search`）不做改写，模型传什么就查什么。
 
 ## 版本推送
 
@@ -403,5 +431,8 @@ semantic.py          嵌入模型、向量存储、RRF 融合
 
 数据来源：PRTS.chat 终末地资料集（release 1.7.2）
 <https://modelscope.cn/datasets/HTiantian/prts-agent-corpus-endfield>
+
+YunWiki 来源：由 GitHub [@lingyun14beta](https://github.com/lingyun14beta) 整理。
+原本打算贡献给 BWiki，因无法找到审核人员，改为单独成 wiki 页（YunWiki）维护。
 
 本项目为非官方社区项目，与游戏开发商、发行商无隶属或背书关系。

@@ -12,6 +12,9 @@
   --line-dark: #b6b2a7;
   --muted: #75726a;
   --signal: #fffa00;
+  --on-signal: #161616;
+  --row-tint: var(--signal);
+  --row-tint-opacity: 0.12;
   --live: #0d7350;
   --on-ink-rule: color-mix(in srgb, var(--paper) 20%, transparent);
   --on-ink-rule-soft: color-mix(in srgb, var(--paper) 14%, transparent);
@@ -38,6 +41,7 @@
 html,
 body {
   margin: 0;
+  background: var(--paper);
   min-block-size: 100%;
 }
 
@@ -666,8 +670,8 @@ h1 {
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--signal);
-  opacity: 0.12;
+  background: var(--row-tint);
+  opacity: var(--row-tint-opacity);
   clip-path: inset(0 100% 0 0);
   transition: clip-path 300ms var(--ease-out);
   pointer-events: none;
@@ -683,7 +687,7 @@ h1 {
 
 .record[data-open="true"] .record-row::after {
   clip-path: inset(0);
-  opacity: 0.07;
+  opacity: calc(var(--row-tint-opacity) * 0.6);
 }
 
 .rec-serial {
@@ -790,10 +794,16 @@ h1 {
   color: var(--paper);
 }
 
+[data-theme="dark"] .chip--upcoming {
+  background: transparent;
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
 .chip--upcoming {
   background: var(--signal);
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--signal);
+  color: var(--on-signal);
 }
 
 .chip--announced {
@@ -1033,6 +1043,30 @@ a.forward-title:hover {
 
 /* ------------------------------------------------------------ 窄屏 */
 
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f2f2f0;
+  --paper: #141414;
+  --paper-2: #1c1c1b;
+  --paper-3: #262624;
+  --line: #2b2b29;
+  --line-dark: #454541;
+  --muted: #9a978f;
+  --signal: #fffa00;
+  --ark-ink: var(--ink);
+  --ark-paper: var(--paper);
+  --ark-signal: var(--signal);
+  --on-signal: #161616;
+  --row-tint: var(--ink);
+  --row-tint-opacity: 0.07;
+}
+
+.masthead-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
 @media (max-width: 940px) {
   .hero-top {
     flex-direction: column;
@@ -1180,4 +1214,192 @@ a.forward-title:hover {
     animation-delay: 0ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* ------------------------------------------------------------ 视图切换 */
+
+.view-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.view-nav[hidden] {
+  display: none !important;
+}
+
+.view-nav-link {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 4px 7px;
+  border-radius: 4px;
+  corner-shape: squircle;
+  white-space: nowrap;
+  transition:
+    color 150ms var(--ease, ease),
+    background 150ms var(--ease, ease);
+}
+
+.view-nav-link:hover {
+  color: var(--ink);
+  background: var(--paper-2);
+}
+
+.view-nav-link[aria-current="page"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--signal);
+}
+
+/* ------------------------------------------------------------ 品牌抽屉 */
+
+.brand-menu {
+  position: relative;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+}
+
+.brand-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  margin-inline-start: -6px;
+  border-radius: 5px;
+  corner-shape: squircle;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition: background 160ms var(--ease, ease);
+}
+
+.brand-menu-trigger:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.brand-drawer {
+  position: absolute;
+  inset-block-start: calc(100% + 10px);
+  inset-inline-start: -8px;
+  z-index: 40;
+  min-inline-size: 208px;
+  padding: 8px;
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--line-dark);
+  border-radius: 8px;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    0 18px 40px -18px color-mix(in srgb, var(--ink) 34%, transparent),
+    0 2px 8px -4px color-mix(in srgb, var(--ink) 20%, transparent);
+  display: none;
+}
+
+.brand-menu:hover .brand-drawer,
+.brand-menu:focus-within .brand-drawer,
+.brand-menu[data-open="true"] .brand-drawer {
+  display: grid;
+  opacity: 1;
+}
+
+.brand-drawer-head {
+  margin: 2px 4px 6px;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.brand-drawer .view-nav {
+  display: grid;
+  gap: 2px;
+  inline-size: 100%;
+}
+
+.brand-drawer .view-nav-link {
+  display: grid;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  corner-shape: squircle;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.brand-drawer .view-nav-link em {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
+.brand-drawer .view-nav-link:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.brand-drawer .view-nav-link[aria-current="page"] {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--signal) 55%, transparent);
+}
+
+.brand-drawer .view-nav-link[aria-current="page"] em {
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+
+mark.hit {
+  background: color-mix(in srgb, var(--signal) 62%, transparent);
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+
+/* 抽屉与头部交界处补一条“桥”，避免鼠标穿过间隙时反复开关 */
+.brand-drawer::before {
+  content: "";
+  position: absolute;
+  inset-block-start: -14px;
+  inset-inline: -10px;
+  block-size: 14px;
+}
+.masthead {
+  position: relative;
+  z-index: 30;
+}
+
+.brand-drawer-note {
+  margin: 6px 4px 2px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.brand-drawer-note[hidden] {
+  display: none;
+}
+
+/* 抽屉改为 fixed 浮层（挂在 body 上，不受头部层叠影响） */
+.brand-drawer--floating {
+  position: fixed;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  z-index: 90;
+}
+
+.brand-drawer[data-open="true"] {
+  display: grid;
+  opacity: 1;
 }

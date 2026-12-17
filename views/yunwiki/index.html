@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN" data-ark-theme="endfield" data-ark-depth="complex">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>终末地 YunWiki</title>
+    <script>
+      (function () {
+        try {
+          var current = document.documentElement.dataset.theme;
+          var param = new URLSearchParams(location.search).get("theme");
+          var saved = param;
+          if (!saved && (current === "dark" || current === "light")) {
+            saved = current;
+          }
+          if (!saved) {
+            saved = localStorage.getItem("efkb.theme") || "";
+          }
+          if (!saved) {
+            saved = matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          }
+          document.documentElement.dataset.theme = saved;
+        } catch (error) {
+          /* 忽略 */
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="./style.css?v=20261217d" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand-menu" data-open="false">
+          <button
+            class="brand-menu-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-haspopup="true"
+          >
+            <span class="brand-mark" aria-hidden="true"></span>
+            EF-KB <b>/</b> YunWiki
+          </button>
+          <div class="brand-drawer" role="menu">
+            <p class="brand-drawer-head">切换视图</p>
+      <nav class="view-nav" aria-label="切换视图">
+        <a class="view-nav-link" data-view="kb-console" href="#">档案库<em>剧情原文 · 中枢档案 · 角色资料</em></a>
+        <a class="view-nav-link" data-view="yunwiki" href="#">YunWiki<em>玩法 · 图鉴 · 剧情 · 地区</em></a>
+        <a class="view-nav-link" data-view="collabs" href="#">联名<em>品牌联动与落地记录</em></a>
+      </nav>
+      <p class="brand-drawer-note" hidden>当前环境禁止跳转，请用左侧栏切换。</p>
+          </div>
+        </div>
+        <div class="topbar-tools">
+          <span class="topbar-meta" id="meta">读取中…</span>
+        </div>
+      </header>
+
+      <div class="body">
+        <aside class="rail" aria-label="分类与检索">
+          <label class="search">
+            <span class="search-label" aria-hidden="true">检索</span>
+            <input
+              id="q"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="玩法 / 任务 / 名词"
+              aria-label="检索 YunWiki 页面"
+            />
+          </label>
+          <p class="rail-title">分类 / CATEGORY</p>
+          <div class="cats" id="cats"></div>
+          <div class="rail-keys" aria-label="快捷键提示">
+            <p class="rail-keys-title">快捷键 / SHORTCUTS</p>
+            <ul class="rail-keys-list">
+              <li><kbd>/</kbd><span>检索</span></li>
+              <li><kbd>F</kbd><span>放大阅读区</span></li>
+              <li><kbd>+</kbd><kbd>−</kbd><span>正文字号</span></li>
+              <li><kbd>Esc</kbd><span>关闭 / 还原</span></li>
+            </ul>
+          </div>
+          <p class="rail-note" id="rail-note">
+            YunWiki 页面单独成库，不进剧情索引，也不参与向量嵌入。
+          </p>
+        </aside>
+
+        <section class="listpane" aria-labelledby="list-title">
+          <div class="pane-head">
+            <p class="kicker" id="list-title">PAGES / 页面</p>
+            <p class="readout" id="readout" aria-live="polite">读取中</p>
+          </div>
+          <div class="listwrap">
+            <ol class="items" id="items"></ol>
+            <div class="idle" id="idle">
+              <p class="idle-index" aria-hidden="true">01</p>
+              <p class="idle-title">选择左侧分类，或直接检索。</p>
+              <p class="idle-note">页面按 YunWiki 的章节结构渲染，表格会保持成表。</p>
+            </div>
+          </div>
+        </section>
+
+        <article class="reader" id="reader" aria-labelledby="reader-title">
+          <header class="reader-head">
+            <div class="reader-bar">
+              <p class="kicker">PAGE / 页面</p>
+              <div class="reader-tools">
+                <div class="reader-size" role="group" aria-label="正文字号">
+                  <button
+                    type="button"
+                    id="reader-smaller"
+                    aria-label="缩小正文字号"
+                    title="缩小正文字号（-）"
+                  >
+                    A−
+                  </button>
+                  <button
+                    type="button"
+                    id="reader-larger"
+                    aria-label="放大正文字号"
+                    title="放大正文字号（+）"
+                  >
+                    A+
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="reader-max"
+                  id="reader-max"
+                  aria-pressed="false"
+                  title="放大阅读区（F）"
+                >
+                  放大
+                </button>
+                <button type="button" class="reader-close" id="reader-close" aria-label="关闭页面">
+                  关闭
+                </button>
+              </div>
+            </div>
+            <h1 class="reader-title" id="reader-title">未选择</h1>
+            <p class="reader-tags" id="reader-tags"></p>
+          </header>
+          <div class="reader-scroll" id="reader-scroll">
+            <div class="reader-body" id="content">
+              <p class="reader-empty">从左侧选一页，这里显示 YunWiki 正文。</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <script src="app.js?v=20261217d"></script>
+  </body>
+</html>
