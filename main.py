@@ -10,18 +10,23 @@ import asyncio
 import re
 import sqlite3
 import time
-from dataclasses import field
 from pathlib import Path
 from typing import Any
 
+from pydantic import Field
 from pydantic.dataclasses import dataclass
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star
-from astrbot.core.agent.run_context import ContextWrapper
-from astrbot.core.agent.tool import FunctionTool, ToolExecResult
-from astrbot.core.astr_agent_context import AstrAgentContext
+
+try:  # AstrBot >= 4.30
+    from astrbot.api import FunctionTool, ToolExecResult
+    from astrbot.api.agents import AstrAgentContext, ContextWrapper
+except ImportError:  # AstrBot < 4.30
+    from astrbot.core.agent.run_context import ContextWrapper
+    from astrbot.core.agent.tool import FunctionTool, ToolExecResult
+    from astrbot.core.astr_agent_context import AstrAgentContext
 
 from . import semantic
 from .core import collabs as collab_store
@@ -65,7 +70,7 @@ class EndfieldSearchTool(FunctionTool[AstrAgentContext]):
         "角色资料与整理 Wiki。query 可以直接贴原文片段，也可以是关键词。"
         "返回带 [原文]/[整理] 标注的片段与出处。"
     )
-    parameters: dict = field(
+    parameters: dict = Field(
         default_factory=lambda: {
             "type": "object",
             "properties": {
@@ -103,7 +108,7 @@ class EndfieldYunWikiSearchTool(FunctionTool[AstrAgentContext]):
         "地区、玩法、系统、活动八类独立整理页面。只查 YunWiki，不查剧情索引，"
         "也不做语义检索；query 可以是关键词或问题描述。"
     )
-    parameters: dict = field(
+    parameters: dict = Field(
         default_factory=lambda: {
             "type": "object",
             "properties": {
@@ -142,7 +147,7 @@ class EndfieldCollabSearchTool(FunctionTool[AstrAgentContext]):
         "只查联名库，不查剧情索引，也不查 YunWiki，不做语义检索。"
         "query 直接给品牌名、活动名、地区或形式等关键词，不要传整句问题。"
     )
-    parameters: dict = field(
+    parameters: dict = Field(
         default_factory=lambda: {
             "type": "object",
             "properties": {
@@ -265,8 +270,27 @@ class EndfieldKBPlugin(Star):
             ["GET"],
             "YunWiki 单页内容",
         )
+        self._register_llm_tools()
 
     # ---------------------------------------------------------------- 初始化
+
+    def _register_llm_tools(self) -> None:
+        """注册 LLM 工具；兼容旧版 AstrBot 的注册接口。"""
+        tools = (
+            EndfieldSearchTool(plugin=self),
+            EndfieldYunWikiSearchTool(plugin=self),
+            EndfieldCollabSearchTool(plugin=self),
+        )
+        add_tools = getattr(self.context, "add_llm_tools", None)
+        if callable(add_tools):
+            add_tools(*tools)
+        else:
+            tool_manager = self.context.provider_manager.llm_tools
+            tool_manager.func_list.extend(tools)
+        logger.info(
+            "[终末地KB] 已注册工具 endfield_kb_search、endfield_yunwiki_search、"
+            "endfield_collab_search"
+        )
 
     def _normalize_sources(self) -> None:
         """把旧版的字符串地址迁移成列表并落盘。"""
@@ -339,23 +363,14 @@ class EndfieldKBPlugin(Star):
             )
 
     async def initialize(self) -> None:
-        """插件激活时注册 LLM 工具并启动版本检查。"""
+        """插件激活时检查本地库并启动版本检查。"""
         if not self.db_path:
             logger.warning("[终末地KB] 索引缺失，工具已注册但会返回提示信息")
         if not yunwiki_store.available(self):
             logger.warning("[终末地KB] YunWiki 库缺失，工具已注册但会返回提示信息")
         if not collab_store.available(self):
             logger.warning("[终末地KB] 联名库缺失，工具已注册但会返回提示信息")
-        self.context.add_llm_tools(
-            EndfieldSearchTool(plugin=self),
-            EndfieldYunWikiSearchTool(plugin=self),
-            EndfieldCollabSearchTool(plugin=self),
-        )
         self.pusher.start()
-        logger.info(
-            "[终末地KB] 已注册工具 endfield_kb_search、endfield_yunwiki_search、"
-            "endfield_collab_search"
-        )
 
     async def terminate(self) -> None:
         """插件卸载/重载时停掉后台任务。"""

@@ -153,6 +153,8 @@ R6 → 支持 R4 / R5 / R6
 
 `endfield_collab_search(query, top_k)`：只查联名资料库（`curated.sqlite3`），包含品牌联动落地记录与前瞻条目；不查剧情索引和 YunWiki，也不参与向量嵌入。
 
+三个工具在插件实例化时通过 AstrBot 官方 `FunctionTool` + `context.add_llm_tools` 注册。AstrBot 4.30+ 使用 `astrbot.api` 导入路径，旧版自动回退到 `astrbot.core`。
+
 ### 指令
 
 每个都是独立注册的指令，在 AstrBot 的指令列表里逐条可见：
