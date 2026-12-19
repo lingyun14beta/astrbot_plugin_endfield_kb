@@ -469,6 +469,7 @@ async function selectPage(slug, { open = true, pushHistory = true } = {}) {
     els.content.replaceChildren(body);
     markMatches(els.content);
     els.scroll.scrollTop = 0;
+    animateReaderIn();
     document.title = `${item.title} · 终末地 YunWiki`;
     if (pushHistory && previous && previous !== slug) {
       state.history.push(previous);
@@ -482,6 +483,15 @@ async function selectPage(slug, { open = true, pushHistory = true } = {}) {
   } finally {
     state.busy = false;
   }
+}
+
+function animateReaderIn() {
+  if (reducedMotion.matches) return;
+  const reader = document.querySelector(".reader-inner");
+  if (!reader) return;
+  reader.classList.remove("is-entering");
+  void reader.offsetWidth;
+  reader.classList.add("is-entering");
 }
 
 function updateBackButton() {

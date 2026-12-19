@@ -129,6 +129,7 @@ kbd {
   grid-template-columns: var(--nav-w) minmax(0, 1fr);
   min-block-size: 0;
   overflow: hidden;
+  transition: grid-template-columns 260ms var(--ease-out);
 }
 
 /* ------------------------------------------------------------ 左侧导航 */
@@ -137,11 +138,17 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 13px;
+  min-inline-size: 0;
   min-block-size: 0;
   padding: 16px 16px 12px;
   border-inline-end: 1px solid var(--line);
   background: var(--paper-2);
   overflow: hidden;
+  transition:
+    opacity 180ms var(--ease),
+    transform 260ms var(--ease-out),
+    border-color 220ms var(--ease),
+    visibility 0s;
 }
 
 .nav-head {
@@ -451,6 +458,23 @@ kbd {
   max-inline-size: 1000px;
   margin: 0 auto;
   padding: 30px clamp(22px, 4.5vw, 64px) 96px;
+  transition: max-inline-size 260ms var(--ease-out);
+}
+
+.reader-inner.is-entering {
+  animation: wiki-page-in 260ms var(--ease-out) both;
+}
+
+@keyframes wiki-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .reader-head {
@@ -832,6 +856,10 @@ mark.hit {
   padding: 6px 10px;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    border-color 150ms var(--ease),
+    color 150ms var(--ease),
+    background 150ms var(--ease);
 }
 
 .nav-toggle {
@@ -880,11 +908,20 @@ mark.hit {
 /* 专注阅读：收起导航，文章占满 */
 
 .app[data-max="true"] .wiki-nav {
-  display: none;
+  opacity: 0;
+  transform: translateX(-12px);
+  visibility: hidden;
+  pointer-events: none;
+  border-inline-end-color: transparent;
+  transition:
+    opacity 180ms var(--ease),
+    transform 260ms var(--ease-out),
+    border-color 220ms var(--ease),
+    visibility 0s 260ms;
 }
 
 .app[data-max="true"] .wiki-layout {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 0 minmax(0, 1fr);
 }
 
 .app[data-max="true"] .reader-inner {
@@ -1126,6 +1163,10 @@ mark.hit {
 
   .app[data-max="true"] .nav-backdrop {
     display: none !important;
+  }
+
+  .app[data-max="true"] .wiki-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
