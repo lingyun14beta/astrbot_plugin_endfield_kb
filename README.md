@@ -134,11 +134,11 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 | `compatible_since` | 允许升级的最旧数据库序号 |
 | `min_plugin_version` | 允许升级的最低插件版本 |
 
-插件按数据库序号保留最近三个（含当前）：
+插件默认按数据库序号保留最近三个（含当前）；r9 通过 `compatible_since` 放宽到 r3：
 
 ```
 R8 → 支持 R6 / R7 / R8
-R9 → 支持 R7 / R8 / R9
+R9 → 支持 R3–R9
 ```
 
 本地数据库低于 `compatible_since`，或插件低于 `min_plugin_version` 时，`/zmd更新` 会拒绝下载并保留旧索引，提示重新安装最新数据库。
