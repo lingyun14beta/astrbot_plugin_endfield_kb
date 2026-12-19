@@ -17,6 +17,7 @@ from ..index_store import (
     install,
     install_yunwiki,
     install_curated,
+    read_current,
 )
 from . import versioning
 
@@ -65,12 +66,15 @@ class Updater:
         """索引下载地址。"""
         return versioning.zip_urls(self.config)
 
-    def install_from_file(self, path: Path, release_hint: str = "") -> dict[str, Any]:
+    def install_from_file(
+        self, path: Path, release_hint: str = "", db_sequence: int | None = None
+    ) -> dict[str, Any]:
         """校验并安装一个本地索引文件（zip/gz/sqlite3）。
 
         Args:
             path: 待安装文件。
             release_hint: 清单里的版本标识，优先于库内 meta。
+            db_sequence: 清单里的数据库序号；手动安装时可省略。
 
         Returns:
             安装结果：文件名、篇数、版本，以及是否同时装了联名库。
@@ -93,16 +97,29 @@ class Updater:
             if story is None or meta is None:
                 raise IndexValidationError("没有找到剧情索引（联名库现在随索引包一起下发）")
             hint = release_hint or str(
-                meta.get("index_version") or meta.get("release") or ""
+                meta.get("package_release")
+                or meta.get("index_version")
+                or meta.get("release")
+                or ""
             )
             key = versioning.version_key(hint)
+            sequence = (
+                versioning.db_sequence(db_sequence)
+                or versioning.db_sequence(meta.get("db_sequence"))
+                or versioning.db_sequence(hint)
+            )
             label = (
                 f"endfield-{key}"
                 if re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", key or "")
                 else "manual"
             )
             installed = install(
-                story, self.index_dir, label, SCHEMA_VERSION, move_source=True
+                story,
+                self.index_dir,
+                label,
+                SCHEMA_VERSION,
+                move_source=True,
+                db_sequence=sequence or None,
             )
             curated_installed = False
             if curated is not None and not self._curated_external():
@@ -117,6 +134,7 @@ class Updater:
                 "ok": True,
                 "file": installed.name,
                 "release": key or label,
+                "db_sequence": sequence,
                 "documents": meta.get("_documents") or meta.get("documents"),
                 "curated": curated_installed,
                 "curated_collabs": (curated_meta or {}).get("collabs"),
@@ -130,6 +148,7 @@ class Updater:
     async def check_update(self) -> dict[str, Any]:
         """比较本地与远端版本，不下载；同时检查插件/数据库兼容性。"""
         manifest, source = await index_fetch.fetch_manifest(self.manifest_urls())
+        current_meta = read_current(self.index_dir) or {}
         current = self.plugin.local_release or versioning.version_key(
             self.plugin.meta.get("index_version") or self.plugin.meta.get("release", "")
         )
@@ -143,7 +162,7 @@ class Updater:
                 "message": "无法获取更新清单（网络或镜像不可达）",
             }
         compat = versioning.compatibility(
-            manifest, self.plugin.meta, versioning.plugin_version()
+            manifest, self.plugin.meta, versioning.plugin_version(), current_meta
         )
         remote_key = versioning.version_key(str(manifest.get("release_id") or ""))
         remote_curated = manifest.get("curated") if manifest else None
@@ -177,12 +196,13 @@ class Updater:
     async def apply_update(self) -> dict[str, Any]:
         """下载并安装最新索引；已最新、不兼容或远端更旧时不下载。"""
         manifest, _ = await index_fetch.fetch_manifest(self.manifest_urls())
+        current_meta = read_current(self.index_dir) or {}
         current = self.plugin.local_release or versioning.version_key(
             self.plugin.meta.get("index_version") or self.plugin.meta.get("release", "")
         )
         if manifest:
             compat = versioning.compatibility(
-                manifest, self.plugin.meta, versioning.plugin_version()
+                manifest, self.plugin.meta, versioning.plugin_version(), current_meta
             )
             if not compat["ok"]:
                 return {
@@ -223,6 +243,9 @@ class Updater:
         target.write_bytes(data)
         try:
             hint = str(manifest.get("release_id") or "") if manifest else ""
-            return await asyncio.to_thread(self.install_from_file, target, hint)
+            sequence = (
+                versioning.db_sequence(manifest.get("db_sequence")) if manifest else 0
+            )
+            return await asyncio.to_thread(self.install_from_file, target, hint, sequence)
         finally:
             target.unlink(missing_ok=True)

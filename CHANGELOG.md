@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.1
+
+- 修复更新检查把剧情库 `index_version` 当成数据库序号的问题：现在同时参考 `current.json` 的发布序号，已安装 r8 不会再被误判为本地序号 3
+- 安装索引时把清单里的 `db_sequence` 写入 `current.json`
+- 手动上传或按链接导入时从文件名读取版本号；新数据包会在剧情库 meta 里带上 `db_sequence` 与 `package_release`
+
 ## v1.6.0
 
 - YunWiki 重构为文章优先布局：左侧导航含检索、两列分类与页面列表，阅读区提供面包屑与页内目录

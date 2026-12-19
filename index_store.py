@@ -407,6 +407,7 @@ def install(
     release_id: str,
     schema_version: int | None = None,
     move_source: bool = False,
+    db_sequence: int | None = None,
 ) -> Path:
     """校验并安装一个索引文件，切换 current.json。
 
@@ -417,6 +418,7 @@ def install(
         schema_version: 期望的 schema 版本。
         move_source: 为 True 时直接移动源文件，省一次 35 MB 拷贝
             （只对临时文件使用；旧库迁移要保持原文件）。
+        db_sequence: 发布清单里的数据库序号，写入 ``current.json``。
 
     Returns:
         安装后的文件路径。
@@ -442,17 +444,17 @@ def install(
         shutil.copyfile(source, tmp)
         os.replace(tmp, target)
 
-    write_current(
-        index_dir,
-        {
-            "release_id": release_id,
-            "schema_version": meta.get("schema_version", ""),
-            "file": target.name,
-            "documents": meta.get("_documents", ""),
-            "characters": meta.get("characters", ""),
-            "installed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        },
-    )
+    current = {
+        "release_id": release_id,
+        "schema_version": meta.get("schema_version", ""),
+        "file": target.name,
+        "documents": meta.get("_documents", ""),
+        "characters": meta.get("characters", ""),
+        "installed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    if db_sequence:
+        current["db_sequence"] = int(db_sequence)
+    write_current(index_dir, current)
     cleanup(index_dir, keep=2)
     return target
 

@@ -20,6 +20,7 @@ from ..endfield_kb import (
 )
 from . import yunwiki as yunwiki_store
 from . import collabs as collab_store
+from . import versioning
 
 # 控制台「范围」筛选：界面选项 → 索引里的 kind
 SCOPE_KINDS: dict[str, tuple[str, ...]] = {
@@ -286,7 +287,10 @@ async def upload(plugin: Any):
     target = plugin.index_dir / f".upload{suffix}"
     try:
         await item.save(target, max_bytes=index_fetch.MAX_BYTES)
-        result = await asyncio.to_thread(plugin.updater.install_from_file, target)
+        hint = versioning.release_hint_from_name(item.filename or "")
+        result = await asyncio.to_thread(
+            plugin.updater.install_from_file, target, hint
+        )
     except Exception as exc:  # noqa: BLE001
         return error_response(str(exc), status_code=400)
     finally:
@@ -329,7 +333,10 @@ async def import_url(plugin: Any):
     target = plugin.index_dir / f".import{suffix}"
     target.write_bytes(data)
     try:
-        result = await asyncio.to_thread(plugin.updater.install_from_file, target)
+        hint = versioning.release_hint_from_name(urlparse(url).path)
+        result = await asyncio.to_thread(
+            plugin.updater.install_from_file, target, hint
+        )
     except Exception as exc:  # noqa: BLE001
         return error_response(str(exc), status_code=400)
     finally:

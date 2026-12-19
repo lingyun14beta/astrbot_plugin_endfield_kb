@@ -122,7 +122,7 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 | `1.6.3-r2` | 历史修订：清理游戏模板占位符，重新发布 |
 | `1.6.3-r1` | 历史修订：第一次编译发布 |
 
-修订号只表示「我们这边的优化」，不代表游戏或语料出了新版本。索引里写入 `meta.index_version`，控制台显示的、更新比较用的都是它；没有这个字段的旧索引回退到语料 release 名。
+修订号只表示「我们这边的优化」，不代表游戏或语料出了新版本。索引里写入 `meta.index_version` 标识剧情库修订；更新比较还会读取 `current.json` 的发布版本与数据库序号，旧安装没有这些字段时才回退到 `meta.index_version` 或语料 release 名。
 
 ### 兼容窗口
 
@@ -137,8 +137,8 @@ data/plugin_data/astrbot_plugin_endfield_kb/index/
 插件按数据库序号保留最近三个（含当前）：
 
 ```
-R5 → 支持 R3 / R4 / R5
-R6 → 支持 R4 / R5 / R6
+R8 → 支持 R6 / R7 / R8
+R9 → 支持 R7 / R8 / R9
 ```
 
 本地数据库低于 `compatible_since`，或插件低于 `min_plugin_version` 时，`/zmd更新` 会拒绝下载并保留旧索引，提示重新安装最新数据库。

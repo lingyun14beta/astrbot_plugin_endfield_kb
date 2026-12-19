@@ -105,6 +105,7 @@ def main() -> int:
             label,
             schema_version=SCHEMA_VERSION,
             move_source=True,
+            db_sequence=args.db_sequence or None,
         )
         print(f"已安装：{installed}")
         print(f"索引目录：{index_dir}")

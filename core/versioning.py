@@ -48,10 +48,21 @@ def db_sequence(value: object) -> int:
     return int(match.group(1)) if match else 0
 
 
-def local_db_sequence(meta: dict[str, Any]) -> int:
-    """读取本地索引的数据库序号，旧索引回退到 ``index_version``。"""
-    return db_sequence(meta.get("db_sequence")) or db_sequence(
-        meta.get("index_version") or meta.get("release")
+def local_db_sequence(
+    meta: dict[str, Any], current: dict[str, Any] | None = None
+) -> int:
+    """读取本地索引的数据库序号。
+
+    依次参考数据库与 ``current.json`` 的显式序号、已安装发布标识和旧索引的
+    ``index_version``。旧安装的剧情库可能仍是更早的修订号，直接拿它和远端
+    比较会误判，例如装了 r8 但剧情库还写着 r3。
+    """
+    current = current or {}
+    return max(
+        db_sequence(meta.get("db_sequence")),
+        db_sequence(current.get("db_sequence")),
+        db_sequence(current.get("release_id")),
+        db_sequence(meta.get("index_version") or meta.get("release")),
     )
 
 
@@ -59,6 +70,7 @@ def compatibility(
     manifest: dict[str, Any],
     meta: dict[str, Any],
     current_plugin: str,
+    current: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """判断远端清单能否被当前插件和本地数据库接受。
 
@@ -66,6 +78,7 @@ def compatibility(
         manifest: 更新清单。
         meta: 本地索引的 meta 表内容。
         current_plugin: 当前插件版本。
+        current: 本地 ``current.json`` 内容，旧安装可以省略。
 
     Returns:
         含 ok、reason、local_sequence、remote_sequence、minimum_sequence、
@@ -75,7 +88,7 @@ def compatibility(
         manifest.get("release_id")
     )
     minimum = db_sequence(manifest.get("compatible_since"))
-    local = local_db_sequence(meta)
+    local = local_db_sequence(meta, current)
     minimum_plugin = str(
         manifest.get("min_plugin_version") or manifest.get("plugin_min_version") or ""
     ).strip()
@@ -125,6 +138,16 @@ def version_key(value: str) -> str:
     if not match:
         return (value or "").strip().lower()
     return f"{match.group(1)}{(match.group(2) or '')}".lower()
+
+
+def release_hint_from_name(value: str) -> str:
+    """从索引文件名或链接里取出版本号，供手动导入判断发布标识。"""
+    name = Path(str(value or "")).name
+    for suffix in (".zip", ".gz", ".sqlite3"):
+        if name.lower().endswith(suffix):
+            name = name[: -len(suffix)]
+    match = re.search(r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)", name)
+    return match.group(1) if match else ""
 
 
 def compare(left: str, right: str) -> int:
