@@ -4,12 +4,14 @@ function pluginBridge() {
   return window.AstrBotPluginView ?? window.AstrBotPluginPage;
 }
 
-const compact = window.matchMedia("(max-width: 1080px)");
+const compact = window.matchMedia("(max-width: 980px)");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const THEME_KEY = "efkb.theme";
 const PREFS_KEY = "efkb.yunwiki.prefs";
 const READ_SIZE_MIN = 12;
 const READ_SIZE_MAX = 20;
+const READ_SIZE_DEFAULT = 14.5;
 
 const els = {
   meta: document.getElementById("meta"),
@@ -22,10 +24,14 @@ const els = {
   reader: document.getElementById("reader"),
   readerTitle: document.getElementById("reader-title"),
   readerTags: document.getElementById("reader-tags"),
-  readerClose: document.getElementById("reader-close"),
+  readerCategory: document.getElementById("reader-category"),
+  readerBack: document.getElementById("reader-back"),
   readerSmaller: document.getElementById("reader-smaller"),
   readerLarger: document.getElementById("reader-larger"),
   readerMax: document.getElementById("reader-max"),
+  navToggle: document.getElementById("nav-toggle"),
+  navClose: document.getElementById("nav-close"),
+  navBackdrop: document.getElementById("nav-backdrop"),
   scroll: document.getElementById("reader-scroll"),
   content: document.getElementById("content"),
 };
@@ -39,6 +45,7 @@ const state = {
   meta: {},
   active: "",
   busy: false,
+  history: [],
 };
 
 function h(tag, props = {}, children = []) {
@@ -67,12 +74,12 @@ function readPrefs() {
     return {
       size: Math.min(
         READ_SIZE_MAX,
-        Math.max(READ_SIZE_MIN, Number(saved.size) || 13.5),
+        Math.max(READ_SIZE_MIN, Number(saved.size) || READ_SIZE_DEFAULT),
       ),
       max: saved.max === true,
     };
   } catch (error) {
-    return { size: 13.5, max: false };
+    return { size: READ_SIZE_DEFAULT, max: false };
   }
 }
 
@@ -105,12 +112,14 @@ function applyReaderMax() {
   app.dataset.max = String(prefs.max);
   if (els.readerMax) {
     els.readerMax.setAttribute("aria-pressed", String(prefs.max));
-    els.readerMax.textContent = prefs.max ? "还原" : "放大";
+    els.readerMax.textContent = prefs.max ? "退出专注" : "专注";
+    els.readerMax.title = prefs.max ? "退出专注（F）" : "专注阅读（F）";
   }
 }
 
 function setReaderMax(on) {
   prefs.max = Boolean(on);
+  if (prefs.max) closeNav();
   applyReaderMax();
   savePrefs();
 }
@@ -152,10 +161,11 @@ function renderMeta() {
     els.meta.textContent = "未安装";
     return;
   }
+  const pages = Number(state.meta.pages);
+  const characters = Number(state.meta.characters);
   const parts = [
-    `${formatNumber(state.meta.pages)} 页`,
-    `${formatNumber(state.meta.characters)} 字`,
-    state.meta.built_at ? `构建 ${state.meta.built_at.slice(0, 16)}` : "",
+    pages ? `${formatNumber(pages)} 页` : "",
+    characters ? `${(characters / 10000).toFixed(1)} 万字` : "",
   ].filter(Boolean);
   els.meta.textContent = parts.join(" · ");
 }
@@ -248,16 +258,15 @@ function renderItems() {
 
 function renderBlocks(blocks) {
   const frag = document.createDocumentFragment();
-  let pendingTable = null;
+  const headings = [];
+  let headingIndex = 0;
 
   blocks.forEach((block) => {
-    if (pendingTable && block.type !== "table") {
-      frag.append(pendingTable);
-      pendingTable = null;
-    }
     if (block.type === "heading") {
       const level = block.level >= 3 ? "h3" : "h2";
-      frag.append(h(level, {}, inlineText(block.text)));
+      const id = `sec-${++headingIndex}`;
+      headings.push({ id, level, text: block.text });
+      frag.append(h(level, { id }, inlineText(block.text)));
       return;
     }
     if (block.type === "para") {
@@ -284,22 +293,72 @@ function renderBlocks(blocks) {
       frag.append(renderTable(block));
     }
   });
-  if (pendingTable) frag.append(pendingTable);
-  return frag;
+  return { frag, headings };
 }
 
 const NUMERIC_RE = /^[\d\s.,×x×+\-—%:：/()（）]+$/;
 
-function cellClass(text) {
+function cellClass(text, numeric = false) {
+  if (numeric) return "num";
   const value = String(text || "").trim();
-  if (!value || value.length > 14) return "";
-  return NUMERIC_RE.test(value) ? "num" : "wide";
+  return value && value.length <= 14 ? "wide" : "";
+}
+
+function numericColumns(block, columns) {
+  return Array.from({ length: columns }, (_, index) => {
+    const values = block.rows
+      .filter((row) => !("caption" in row))
+      .map((row) => String(row[String(index)] ?? "").trim())
+      .filter(Boolean);
+    return (
+      values.length > 0 &&
+      values.every(
+        (value) => value.length <= 14 && NUMERIC_RE.test(value),
+      )
+    );
+  });
 }
 
 const WIKILINK_RE = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 
 function normalizeTitle(value) {
   return String(value || "").replace(/\s+/g, "");
+}
+
+function plainText(value) {
+  WIKILINK_RE.lastIndex = 0;
+  return String(value ?? "").replace(
+    WIKILINK_RE,
+    (_match, target, label) => String(label || target).trim(),
+  );
+}
+
+function buildToc(headings) {
+  if (headings.length < 2) return null;
+  const list = h("ol", { class: "toc-list" });
+  headings.forEach((heading) => {
+    const link = h("a", {
+      href: `#${heading.id}`,
+      text: plainText(heading.text),
+    });
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const target = document.getElementById(heading.id);
+      if (target) {
+        target.scrollIntoView({
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+          block: "start",
+        });
+      }
+    });
+    list.append(
+      h("li", { class: `toc-item toc-level-${heading.level}` }, [link]),
+    );
+  });
+  return h("details", { class: "toc", open: true }, [
+    h("summary", { text: "本页目录" }),
+    list,
+  ]);
 }
 
 function wikiLink(target, label) {
@@ -347,13 +406,16 @@ function renderTable(block) {
     block.headers.length,
     ...block.rows.map((row) => ("caption" in row ? 1 : Object.keys(row).length)),
   );
+  const numeric = numericColumns(block, columns);
   const table = h("table", { class: "wiki" });
   if (block.caption) table.append(h("caption", { text: block.caption }));
   if (block.headers.length) {
     const thead = h("thead");
     const tr = h("tr");
-    block.headers.forEach((cell) =>
-      tr.append(h("th", { class: cellClass(cell), text: cell })),
+    block.headers.forEach((cell, index) =>
+      tr.append(
+        h("th", { class: cellClass(cell, numeric[index]), text: cell }),
+      ),
     );
     thead.append(tr);
     table.append(thead);
@@ -372,7 +434,9 @@ function renderTable(block) {
       .map((key) => row[key]);
     for (let index = 0; index < Math.max(cells.length, 1); index += 1) {
       const value = cells[index] ?? "";
-      tr.append(h("td", { class: cellClass(value) }, inlineText(value)));
+      tr.append(
+        h("td", { class: cellClass(value, numeric[index]) }, inlineText(value)),
+      );
     }
     tbody.append(tr);
   });
@@ -380,8 +444,9 @@ function renderTable(block) {
   return h("div", { class: "table-wrap" }, [table]);
 }
 
-async function selectPage(slug, { open = true } = {}) {
+async function selectPage(slug, { open = true, pushHistory = true } = {}) {
   if (state.busy) return;
+  const previous = state.active;
   state.busy = true;
   state.active = slug;
   [...els.items.children].forEach((li) => {
@@ -391,15 +456,25 @@ async function selectPage(slug, { open = true } = {}) {
     const payload = await pluginBridge().apiGet("yunwiki_page", { slug });
     const item = payload.item;
     els.readerTitle.textContent = item.title;
+    els.readerCategory.textContent = item.category_label || "页面";
     els.readerTags.replaceChildren(
-      h("span", { text: item.category_label }),
       h("span", { text: `${formatNumber(item.chars)} 字` }),
-      h("span", { text: item.updated_at }),
+      ...(item.updated_at ? [h("span", { text: item.updated_at })] : []),
     );
-    els.content.replaceChildren(renderBlocks(item.blocks || []));
+    const { frag, headings } = renderBlocks(item.blocks || []);
+    const body = document.createDocumentFragment();
+    const toc = buildToc(headings);
+    if (toc) body.append(toc);
+    body.append(frag);
+    els.content.replaceChildren(body);
     markMatches(els.content);
     els.scroll.scrollTop = 0;
-    if (open && compact.matches) openReader();
+    document.title = `${item.title} · 终末地 YunWiki`;
+    if (pushHistory && previous && previous !== slug) {
+      state.history.push(previous);
+      updateBackButton();
+    }
+    if (open && compact.matches) closeNav();
   } catch (error) {
     els.content.replaceChildren(
       h("p", { class: "reader-empty", text: error?.message || "读取失败" }),
@@ -409,12 +484,35 @@ async function selectPage(slug, { open = true } = {}) {
   }
 }
 
-function openReader() {
-  els.reader.dataset.open = "true";
+function updateBackButton() {
+  if (!els.readerBack) return;
+  els.readerBack.hidden = state.history.length === 0;
 }
 
-function closeReader() {
-  els.reader.dataset.open = "false";
+function goBack() {
+  if (state.busy) return;
+  const slug = state.history.pop();
+  updateBackButton();
+  if (!slug) return;
+  selectPage(slug, { open: true, pushHistory: false });
+}
+
+function setNav(open) {
+  const app = document.querySelector(".app");
+  if (!app) return;
+  app.dataset.nav = String(open);
+  if (els.navToggle) {
+    els.navToggle.setAttribute("aria-expanded", String(open));
+  }
+  if (els.navBackdrop) els.navBackdrop.hidden = !open;
+}
+
+function openNav() {
+  setNav(true);
+}
+
+function closeNav() {
+  setNav(false);
 }
 
 
@@ -475,12 +573,15 @@ async function load() {
     });
     if (!payload.available) {
       els.meta.textContent = "未安装";
+      els.note.hidden = false;
       els.note.textContent =
         payload.message || "YunWiki 库未安装，请把 yunwiki.sqlite3 放到索引目录。";
       els.items.replaceChildren();
       els.idle.hidden = true;
       return;
     }
+    els.note.hidden = true;
+    els.note.textContent = "";
     state.meta = payload.meta || {};
     state.titles = payload.titles || {};
     state.facets = payload.facets || [];
@@ -489,7 +590,7 @@ async function load() {
     renderCats();
     renderItems();
     if (!state.active && state.items.length) {
-      selectPage(state.items[0].slug, { open: false });
+      selectPage(state.items[0].slug, { open: false, pushHistory: false });
     }
   } catch (error) {
     els.readout.textContent = "读取失败";
@@ -520,24 +621,40 @@ els.q.addEventListener("keydown", (event) => {
   load();
 });
 
-els.readerClose.addEventListener("click", closeReader);
-
 els.readerSmaller.addEventListener("click", () => setReaderSize(prefs.size - 1));
 els.readerLarger.addEventListener("click", () => setReaderSize(prefs.size + 1));
 els.readerMax.addEventListener("click", () => setReaderMax(!prefs.max));
+els.readerBack.addEventListener("click", goBack);
 
+els.navToggle.addEventListener("click", () => {
+  const app = document.querySelector(".app");
+  if (!app) return;
+  if (app.dataset.nav === "true") closeNav();
+  else openNav();
+});
+els.navClose.addEventListener("click", closeNav);
+els.navBackdrop.addEventListener("click", closeNav);
+
+compact.addEventListener("change", (event) => {
+  if (!event.matches) closeNav();
+});
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "/" && document.activeElement !== els.q) {
     event.preventDefault();
+    if (compact.matches) openNav();
     els.q.focus();
   }
-  if (event.key === "Escape" && els.reader.dataset.open === "true") {
-    closeReader();
-  }
-  if (event.key === "Escape" && prefs.max) {
-    setReaderMax(false);
-    return;
+  if (event.key === "Escape") {
+    const app = document.querySelector(".app");
+    if (app?.dataset.nav === "true") {
+      closeNav();
+      return;
+    }
+    if (prefs.max) {
+      setReaderMax(false);
+      return;
+    }
   }
   const typing =
     event.target instanceof HTMLInputElement ||
@@ -707,6 +824,7 @@ function start(attempt = 0) {
   applyReaderMax();
   setupViewNav();
   setupBrandMenu();
+  closeNav();
   if (pluginBridge()) {
     load();
     return;
